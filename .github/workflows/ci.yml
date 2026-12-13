@@ -1,0 +1,88 @@
+name: finops-quality-gate
+
+# The release gate, the same as `make gate` / scripts/gate.ps1 locally:
+#   1. ruff (lint and format, pinned version)
+#   2. pytest (offline: the test suite blocks any network or AWS call)
+#   3. python -m finops_agent.evals: golden set, retrieval, security cases, and the
+#      question-by-question comparison with finops_agent/evals/baselines/scripted.json.
+#      Any gate question or security case failing, or any question that passed in
+#      the baseline and fails now, fails the job.
+# Everything here runs on the scripted models: no credentials, no model cost.
+# Real-model evaluation, the LLM judge, Ragas and Bedrock grounding are billed and
+# need AWS credentials; they run by hand and not here.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUFF_VERSION: "0.15.13"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install ruff
+        run: python -m pip install "ruff==${RUFF_VERSION}"
+      - name: Lint
+        run: python -m ruff check finops_agent tests
+      - name: Format
+        run: python -m ruff format --check finops_agent tests
+
+  test:
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install
+        run: python -m pip install -e ".[agentcore,dev]"
+      - name: Tests
+        run: python -m pytest -q
+
+  release-gate:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install
+        run: python -m pip install -e ".[agentcore,dev]"
+      - name: Offline evaluation and release gate
+        run: python -m finops_agent.evals --output build/evals/report.json
+      - name: Grounding threshold check
+        # Recomputes the calibration; a change in answers or evidence that moves
+        # the threshold shows up in the report for review (it does not fail the job).
+        run: python -m finops_agent.evals.calibrate_grounding --output build/evals/grounding-calibration.json
+      - name: Judge calibration (deterministic checks only)
+        run: python -m finops_agent.evals.judge_report --output build/evals/judge-calibration.json
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-reports
+          path: build/evals/
+          if-no-files-found: warn

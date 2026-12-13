@@ -1,0 +1,41 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.env
+.env.*
+!.env.example
+.venv/
+dist/
+build/
+*.egg-info/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Local credentials, private keys and deployment inputs.
+.aws/
+.azure/
+.kube/
+.ssh/
+secrets/
+credentials/
+*.pem
+*.key
+*.p12
+*.pfx
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+crash.log
+crash.*.log
+
+# Generated run reports stay local.
+/artifacts/
+
+# Downloaded FinOps references and hypothetical internal SOPs stay local.
+/finops documents/

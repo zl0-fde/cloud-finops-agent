@@ -1,0 +1,101 @@
+# Semantic catalog: the only metrics, dimensions and tables a query may use.
+#
+# The model picks names from this file; the SQL builder maps them to columns.
+# Anything not listed here cannot appear in generated SQL.
+version: "2026.11.1"
+
+limits:
+  max_group_by: 3
+  max_rows: 500
+  default_top_n: 10
+  max_months: 24
+  timeout_seconds: 30
+
+# Cost bases differ in what they answer. A comparison must use one basis only.
+metrics:
+  billed_cost:
+    column: billed_cost
+    aggregation: sum
+    kind: money
+    owner: Finance
+    description: Invoice basis. What appears on the bill and is paid in that month.
+  effective_cost:
+    column: effective_cost
+    aggregation: sum
+    kind: money
+    owner: FinOps
+    description: Amortized basis. Upfront commitments are spread over the usage they cover.
+  list_cost:
+    column: list_cost
+    aggregation: sum
+    kind: money
+    owner: FinOps
+    description: Public on-demand price. Used for discount and savings estimates.
+  usage_quantity:
+    column: usage_quantity
+    aggregation: sum
+    kind: quantity
+    owner: FinOps
+    description: Usage amount. Only comparable within one service, so it must be grouped by service.
+    requires_group_by: [service]
+
+dimensions:
+  billing_period: {column: billing_period, description: "Billing month, YYYY-MM"}
+  usage_date: {column: usage_date, description: Day the usage happened}
+  provider: {column: provider, values: [AWS, AZURE, ONPREM]}
+  account_id: {column: account_id, description: Cloud account or subscription}
+  project_id: {column: project_id, description: Project code}
+  department_code: {column: department_code, description: Owning department}
+  cluster_code: {column: cluster_code, description: Healthcare cluster}
+  service: {column: service, description: Vendor service name}
+  environment: {column: environment, values: [prod, staging, dev]}
+  charge_category:
+    column: charge_category
+    values: [usage, purchase, tax, credit, adjustment]
+  resource_id: {column: resource_id, description: Vendor resource identifier}
+  region: {column: region}
+
+# Datasets are tried in order; the first one that has every requested
+# dimension wins, so cheap pre-aggregates are preferred over the detail view.
+datasets:
+  - name: daily_aggregate
+    relation: agg_daily_cost
+    description: Daily pre-aggregate by account, project and service.
+    dimensions:
+      - billing_period
+      - usage_date
+      - provider
+      - account_id
+      - project_id
+      - department_code
+      - cluster_code
+      - service
+      - environment
+      - charge_category
+  - name: cost_detail
+    relation: vw_finops_cost
+    description: Resource-level detail. Larger scans, so the range is restricted.
+    dimensions:
+      - billing_period
+      - usage_date
+      - provider
+      - account_id
+      - project_id
+      - department_code
+      - cluster_code
+      - service
+      - environment
+      - charge_category
+      - resource_id
+      - region
+    max_months: 3
+    requires_filter_on_any: [project_id, account_id]
+
+# Columns the service uses to restrict rows to the caller's data scope.
+scope:
+  department_column: department_code
+  project_column: project_id
+
+# Money is never summed across currencies: every money query groups by this column.
+currency_column: currency
+period_column: billing_period

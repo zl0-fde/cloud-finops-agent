@@ -1,0 +1,1654 @@
+{
+ "format_version": 1,
+ "built_at": "2026-12-13T10:27:39+00:00",
+ "document_count": 96,
+ "passage_count": 1930,
+ "passages_hash": "9ab2b635eec28f00fa9bbe172d9111d1b136b9fd8772179df18f1d77888087af",
+ "max_tokens": 500,
+ "skipped": [],
+ "revoked": [],
+ "revocation_version": "",
+ "vectors": {
+  "local-hashing-1024": {
+   "dimensions": 1024,
+   "built_at": "2026-12-13T10:27:39+00:00"
+  }
+ },
+ "documents": [
+  {
+   "document_id": "COM-FIN-009",
+   "version": "1.0",
+   "title": "Provider Discount Terms Summary",
+   "doc_type": "commercial_terms",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [
+    "finance_analyst",
+    "admin"
+   ],
+   "source_uri": "corpus/COM-FIN-009_provider-discount-terms_v1.0.md",
+   "owner": "Group Procurement",
+   "source_format": "markdown",
+   "content_hash": "ceaa48b5740031e3bd64164ff2fc955178de8c5386724532fb1b820923fd21ab"
+  },
+  {
+   "document_id": "DD-GOLD-012",
+   "version": "1.2",
+   "title": "Cost Reporting Data Dictionary",
+   "doc_type": "data_dictionary",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/DD-GOLD-012_cost-data-dictionary_v1.2.md",
+   "owner": "Data Platform Team",
+   "source_format": "markdown",
+   "content_hash": "55ec52f355f397786a35a5f2ffa5267a2920d3f98e029bdc5e47cd5f7835ba10"
+  },
+  {
+   "document_id": "POL-FIN-001",
+   "version": "1.0",
+   "title": "Cloud Budget Management Policy",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-FIN-001_cloud-budget-management_v1.0.md",
+   "owner": "Group Finance",
+   "source_format": "markdown",
+   "content_hash": "e34f1ecc15320fb299d59901d5f4eb7c80d052cb9969b0ddf9868e1b52a6bb1f"
+  },
+  {
+   "document_id": "POL-FIN-002",
+   "version": "1.0",
+   "title": "Cost Reporting Basis and Month-End Close Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-FIN-002_cost-basis-and-month-end-close_v1.0.md",
+   "owner": "Group Finance",
+   "source_format": "markdown",
+   "content_hash": "03e025ca15d07f5b0844b2996845bb2aa462a33816c0873097a3812562a7e410"
+  },
+  {
+   "document_id": "POL-FIN-003",
+   "version": "1.0",
+   "title": "Commitment Purchase Policy",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-01-01",
+   "effective_to": "2025-12-31",
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-FIN-003_commitment-purchase_v1.0.md",
+   "owner": "Group Finance",
+   "source_format": "markdown",
+   "content_hash": "471c4ac82c135818f2128154bd199b2b9b1b1fa473759af20609971c0b438ab9"
+  },
+  {
+   "document_id": "POL-FIN-003",
+   "version": "2.0",
+   "title": "Commitment Purchase Policy",
+   "doc_type": "internal_policy",
+   "effective_from": "2026-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-FIN-003_commitment-purchase_v2.0.md",
+   "owner": "Group Finance",
+   "source_format": "markdown",
+   "content_hash": "d83bc66cb385030836d86375824d6af4654de072e524a0dab8f9acdc2f811cc2"
+  },
+  {
+   "document_id": "POL-FIN-006",
+   "version": "1.0",
+   "title": "Credits, Refunds and Billing Adjustments Handling",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-03-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-FIN-006_credits-refunds-adjustments_v1.0.md",
+   "owner": "Group Finance",
+   "source_format": "markdown",
+   "content_hash": "9b0b71a164c733a6882b18b19ddb5de182f30761061c3b224d33ff6715c208bb"
+  },
+  {
+   "document_id": "POL-FIN-007",
+   "version": "1.0",
+   "title": "Shared Cost Allocation Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-FIN-007_shared-cost-allocation_v1.0.md",
+   "owner": "Group Finance",
+   "source_format": "markdown",
+   "content_hash": "3392185f9147bcd5bad4dd3e972ef88ee499ac2d077550cfcad0bb821be9c2d8"
+  },
+  {
+   "document_id": "POL-GOV-008",
+   "version": "2.0",
+   "title": "Tagging and Cost Attribution Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-GOV-008_tagging-and-cost-attribution_v2.0.md",
+   "owner": "FinOps Team",
+   "source_format": "markdown",
+   "content_hash": "5ad63235ffd910f6ebd9c083d6c634c554c98daf268ebce07ef5ae62881ad2c6"
+  },
+  {
+   "document_id": "POL-OPS-004",
+   "version": "1.0",
+   "title": "Production Change Management Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-06-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-OPS-004_production-change-management_v1.0.md",
+   "owner": "Group Technology Operations",
+   "source_format": "markdown",
+   "content_hash": "34ddaf9f697522d05276f724ce90683d5f228bc9feb215bd84102ba71d2137f1"
+  },
+  {
+   "document_id": "POL-OPS-005",
+   "version": "1.1",
+   "title": "Rightsizing and Idle Resource Cleanup Guideline",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-09-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/POL-OPS-005_rightsizing-and-idle-cleanup_v1.1.md",
+   "owner": "FinOps Team",
+   "source_format": "markdown",
+   "content_hash": "b50982a7e4042e4e8a8ebc6ab1b0afc682c0a41e46d7c71598e2a2d57532682e"
+  },
+  {
+   "document_id": "SOP-FIN-011",
+   "version": "1.0",
+   "title": "Optimization Proposal and Ticketing Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-10-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/SOP-FIN-011_optimization-proposal-procedure_v1.0.md",
+   "owner": "FinOps Team",
+   "source_format": "markdown",
+   "content_hash": "3fc5189fd96fb60112eb73746ea2803ba0181fe92d33bc5d2b8b4eafece03552"
+  },
+  {
+   "document_id": "SOP-RGH-010",
+   "version": "1.0",
+   "title": "Riverside General Hospital Clinical Systems Change Window Supplement",
+   "doc_type": "sop",
+   "effective_from": "2025-08-01",
+   "effective_to": null,
+   "business_units": [
+    "RGH"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "corpus/SOP-RGH-010_rgh-clinical-change-windows_v1.0.md",
+   "owner": "RGH Clinical Systems",
+   "source_format": "markdown",
+   "content_hash": "1b5fd1319c1e5f4271f30e0c3e075716fb80742eb102d01ff5791fa03734b15f"
+  },
+  {
+   "document_id": "POL-FIN-013",
+   "version": "1.0",
+   "title": "Cost Data Reconciliation and Publication Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-FIN-013_cost-data-reconciliation-and-publication_v1.0.pdf",
+   "owner": "Group Finance",
+   "source_format": "pdf",
+   "content_hash": "6bc5674bb9d7e6f6d70c911b030e5572d58afeb9af15c41b4d2c0f34f180ba7d"
+  },
+  {
+   "document_id": "POL-FIN-014",
+   "version": "1.0",
+   "title": "Reporting Currency and Exchange Rate Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2026-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-FIN-014_reporting-currency-and-exchange-rates_v1.0.pdf",
+   "owner": "Group Finance",
+   "source_format": "pdf",
+   "content_hash": "1733ce7c1a059d9eb6037b65104a909d0fc66fa70e56eb924a7dcad872059404"
+  },
+  {
+   "document_id": "POL-FIN-015",
+   "version": "1.0",
+   "title": "Optimization Savings Measurement and Reporting Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-09-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-FIN-015_savings-measurement-and-reporting_v1.0.pdf",
+   "owner": "FinOps Team",
+   "source_format": "pdf",
+   "content_hash": "4529d29efe749c796cb537b3261a519bdef82f8ccdec5013ab1b10d912a88eb3"
+  },
+  {
+   "document_id": "POL-FIN-025",
+   "version": "1.0",
+   "title": "Showback and Chargeback Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-FIN-025_showback-and-chargeback_v1.0.pdf",
+   "owner": "Group Finance",
+   "source_format": "pdf",
+   "content_hash": "eab38c9b935886664a5017abd0e9f34ba114cd8ccef46b0d54589f53da62ec23"
+  },
+  {
+   "document_id": "POL-GOV-021",
+   "version": "1.0",
+   "title": "Cloud Account and Subscription Lifecycle Policy",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-GOV-021_cloud-account-and-subscription-lifecycle_v1.0.pdf",
+   "owner": "Cloud Platform Team",
+   "source_format": "pdf",
+   "content_hash": "6dee3100daf8369d4d93677f731465ff0a044126e4eb057cc57762513357826a"
+  },
+  {
+   "document_id": "POL-GOV-022",
+   "version": "1.0",
+   "title": "Cost Anomaly Detection and Response Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-GOV-022_cost-anomaly-detection-and-response_v1.0.pdf",
+   "owner": "FinOps Team",
+   "source_format": "pdf",
+   "content_hash": "efabb89341fd02ddcee360adf84b3a638977db869092b309cccdb1cd7f13a465"
+  },
+  {
+   "document_id": "POL-GOV-023",
+   "version": "1.0",
+   "title": "Software Licence Cost Management Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-GOV-023_software-licence-cost-management_v1.0.pdf",
+   "owner": "Group Procurement",
+   "source_format": "pdf",
+   "content_hash": "178c90091438ab54f8823cecc45220121f2cd68e202c0c25896575c9a61f9cec"
+  },
+  {
+   "document_id": "POL-GOV-024",
+   "version": "1.0",
+   "title": "AI Assistant Use in Cost Management Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-10-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-GOV-024_ai-assistant-use-in-cost-management_v1.0.pdf",
+   "owner": "Group Chief Information Officer",
+   "source_format": "pdf",
+   "content_hash": "19e957bb7e28798e0715533611103244f5cc03bca928d7e746138218e8572fcb"
+  },
+  {
+   "document_id": "POL-OPS-016",
+   "version": "1.0",
+   "title": "Compute Instance Selection Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": "2026-03-31",
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-OPS-016_compute-instance-standard_v1.0.pdf",
+   "owner": "Cloud Platform Team",
+   "source_format": "pdf",
+   "content_hash": "682ce6dd99d20e20a7b1ccf51a983d00fc1de346dca5819258ffadc0e2c31a41"
+  },
+  {
+   "document_id": "POL-OPS-016",
+   "version": "2.0",
+   "title": "Compute Instance Selection Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2026-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-OPS-016_compute-instance-standard_v2.0.pdf",
+   "owner": "Cloud Platform Team",
+   "source_format": "pdf",
+   "content_hash": "dd97d70eb03a9c047bab5bd80d3d621e3846ade4028cea20b1a0f3566e36a5f5"
+  },
+  {
+   "document_id": "POL-OPS-017",
+   "version": "1.0",
+   "title": "Storage Tiering and Retention Cost Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-OPS-017_storage-tiering-and-retention-cost_v1.0.pdf",
+   "owner": "Cloud Platform Team",
+   "source_format": "pdf",
+   "content_hash": "53896544770eb68f68e820b9684f22c2378e6ee4e3fc7e5c462ec46a95c55b49"
+  },
+  {
+   "document_id": "POL-OPS-018",
+   "version": "1.0",
+   "title": "Non-Production Environment Scheduling Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-10-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-OPS-018_non-production-scheduling_v1.0.pdf",
+   "owner": "FinOps Team",
+   "source_format": "pdf",
+   "content_hash": "ea0f0bb0a84de339f29a86f8b01b4b866151be6c409df99e073580e90435bb8f"
+  },
+  {
+   "document_id": "POL-OPS-019",
+   "version": "1.0",
+   "title": "On-Premises Private Cloud Service and Charging Policy",
+   "doc_type": "internal_policy",
+   "effective_from": "2024-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-OPS-019_private-cloud-service-and-charging_v1.0.pdf",
+   "owner": "Group Shared Services",
+   "source_format": "pdf",
+   "content_hash": "b81195abc24e9c0c70dd97e61e1800ac084d99864af73af78079ce5028cd9c72"
+  },
+  {
+   "document_id": "POL-OPS-020",
+   "version": "1.0",
+   "title": "Private Cloud Capacity and Hardware Lifecycle Standard",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/pdf/POL-OPS-020_private-cloud-capacity-and-hardware-lifecycle_v1.0.pdf",
+   "owner": "Group Shared Services",
+   "source_format": "pdf",
+   "content_hash": "a7c85f55db7f250ffed5c5ed5c90587df9b9a3c824ed9d7300542f7a10ea5d85"
+  },
+  {
+   "document_id": "SOP-FIN-038",
+   "version": "1.0",
+   "title": "Commitment Purchase Request Procedure",
+   "doc_type": "sop",
+   "effective_from": "2026-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-FIN-038_commitment-purchase-request_v1.0.docx",
+   "owner": "FinOps Team",
+   "source_format": "docx",
+   "content_hash": "243fc2b3dab297fe81bd18d9d328801d2e5504e86c2e6df3b40aeb2322657f35"
+  },
+  {
+   "document_id": "SOP-FIN-039",
+   "version": "1.0",
+   "title": "Month-End Close and Reconciliation Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-FIN-039_month-end-close-and-reconciliation_v1.0.docx",
+   "owner": "FinOps Data Team",
+   "source_format": "docx",
+   "content_hash": "b6bd9b2d1ee73b8828c6ad5da3f4aa39219d92e1a69cd5b4d8a883e329e37c63"
+  },
+  {
+   "document_id": "SOP-FIN-040",
+   "version": "1.0",
+   "title": "Cost Anomaly Investigation Runbook",
+   "doc_type": "sop",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-FIN-040_cost-anomaly-investigation-runbook_v1.0.docx",
+   "owner": "FinOps Team",
+   "source_format": "docx",
+   "content_hash": "1412d20b366fdf0b8f76dea9ba00aa7f3d966a58cc4ad9a8732dc127a79e0ac8"
+  },
+  {
+   "document_id": "SOP-FIN-044",
+   "version": "1.0",
+   "title": "Private Cloud Monthly Statement Procedure",
+   "doc_type": "sop",
+   "effective_from": "2024-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-FIN-044_private-cloud-monthly-statement_v1.0.docx",
+   "owner": "Group Finance",
+   "source_format": "docx",
+   "content_hash": "3e3d0d407a87ff5ccc9c23f68f5800a9107ef0ecac598040d49368f2e21cfeb6"
+  },
+  {
+   "document_id": "SOP-GOV-041",
+   "version": "1.0",
+   "title": "Cloud Account and Subscription Onboarding Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-GOV-041_account-and-subscription-onboarding_v1.0.docx",
+   "owner": "Cloud Platform Team",
+   "source_format": "docx",
+   "content_hash": "b8f37002d59095e36715470c4bc5f0b68f1ec4731575157d6f0932b60074835f"
+  },
+  {
+   "document_id": "SOP-GOV-042",
+   "version": "1.0",
+   "title": "Project Offboarding and Decommissioning Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-GOV-042_project-offboarding-and-decommissioning_v1.0.docx",
+   "owner": "Cloud Platform Team",
+   "source_format": "docx",
+   "content_hash": "7cd0a26e20536662effd292f81febb9c25134b079e91609eb0c87d2390c24d81"
+  },
+  {
+   "document_id": "SOP-GOV-043",
+   "version": "1.0",
+   "title": "Tag Remediation Procedure",
+   "doc_type": "sop",
+   "effective_from": "2026-01-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-GOV-043_tag-remediation_v1.0.docx",
+   "owner": "FinOps Team",
+   "source_format": "docx",
+   "content_hash": "9886efc5ed953a6084ecd3e3e59091156d22a7dd691eea3a2c6181d3000d7187"
+  },
+  {
+   "document_id": "SOP-GOV-046",
+   "version": "1.0",
+   "title": "Software Licence Reclamation Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-GOV-046_software-licence-reclamation_v1.0.docx",
+   "owner": "Group Procurement",
+   "source_format": "docx",
+   "content_hash": "024a7384468d5ea99c971f6ae8eb3365369e88c6c21bd9b37534e302a21e4880"
+  },
+  {
+   "document_id": "SOP-OPS-030",
+   "version": "1.0",
+   "title": "AWS EC2 Rightsizing Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-09-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-030_aws-ec2-rightsizing_v1.0.docx",
+   "owner": "Cloud Operations",
+   "source_format": "docx",
+   "content_hash": "e2935b3a9df68c489e61ac5ec139338c2158ec2dcec58e243bc15409fdb43f83"
+  },
+  {
+   "document_id": "SOP-OPS-031",
+   "version": "1.0",
+   "title": "Azure Virtual Machine Rightsizing Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-09-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-031_azure-vm-rightsizing_v1.0.docx",
+   "owner": "Cloud Operations",
+   "source_format": "docx",
+   "content_hash": "ea17f0d5d20c016642351810d1d41c2baeaea0065725e32392743b54f532c244"
+  },
+  {
+   "document_id": "SOP-OPS-032",
+   "version": "1.0",
+   "title": "Private Cloud VM Rightsizing and Reclamation Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-032_private-cloud-vm-rightsizing-and-reclamation_v1.0.docx",
+   "owner": "Group Shared Services",
+   "source_format": "docx",
+   "content_hash": "cd2b66643b5e798107cefdba6813b7f643c5515e0f79bf6b14039886621661d4"
+  },
+  {
+   "document_id": "SOP-OPS-033",
+   "version": "1.0",
+   "title": "AWS Storage Optimization Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-033_aws-storage-optimization_v1.0.docx",
+   "owner": "Cloud Operations",
+   "source_format": "docx",
+   "content_hash": "91d952ed7ae0e555db963224c506196fe55d0c5bd3585e76a5bdd862ae0ff3e5"
+  },
+  {
+   "document_id": "SOP-OPS-034",
+   "version": "1.0",
+   "title": "Azure Storage Optimization Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-034_azure-storage-optimization_v1.0.docx",
+   "owner": "Cloud Operations",
+   "source_format": "docx",
+   "content_hash": "55474967f4c2cfb99f28f5f0b83a72694d09944d31a64bfe64ae7349293b6130"
+  },
+  {
+   "document_id": "SOP-OPS-035",
+   "version": "1.0",
+   "title": "Private Cloud Storage Tiering and Backup Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-035_private-cloud-storage-and-backup_v1.0.docx",
+   "owner": "Group Shared Services",
+   "source_format": "docx",
+   "content_hash": "b56aa02dfcc83906ac15ccd2ff75ae4eee7810a8242331d6314c1f1b4d539631"
+  },
+  {
+   "document_id": "SOP-OPS-036",
+   "version": "1.0",
+   "title": "Database Rightsizing Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-09-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-036_database-rightsizing_v1.0.docx",
+   "owner": "Database Services",
+   "source_format": "docx",
+   "content_hash": "f7a758de4b5a863c278128f25ef242ff2175a5b5e3bb1817f1386aeab1e4a2ae"
+  },
+  {
+   "document_id": "SOP-OPS-037",
+   "version": "1.0",
+   "title": "Non-Production Scheduling Setup Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-10-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-037_non-production-scheduling-setup_v1.0.docx",
+   "owner": "Cloud Operations",
+   "source_format": "docx",
+   "content_hash": "63250599f3c002c6c1b1644ba15b2ae61c70e22f8629867ef531e5db59b968c1"
+  },
+  {
+   "document_id": "SOP-OPS-045",
+   "version": "1.0",
+   "title": "Private Cloud Capacity Procurement Procedure",
+   "doc_type": "sop",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-045_private-cloud-capacity-procurement_v1.0.docx",
+   "owner": "Group Shared Services",
+   "source_format": "docx",
+   "content_hash": "30d309226c18fa69f20a137ca24d75f435dab57646e4e2d6b746c6290abbaa22"
+  },
+  {
+   "document_id": "SOP-OPS-047",
+   "version": "1.0",
+   "title": "Previous-Generation Instance Migration Procedure",
+   "doc_type": "sop",
+   "effective_from": "2026-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/docx/SOP-OPS-047_previous-generation-instance-migration_v1.0.docx",
+   "owner": "Cloud Platform Team",
+   "source_format": "docx",
+   "content_hash": "cfa631dc579601efb2df6a5d41cd74971f087b85b08ccf311b8f4e6cec378e2a"
+  },
+  {
+   "document_id": "MTX-FIN-050",
+   "version": "2025.1",
+   "title": "Approval Matrix",
+   "doc_type": "internal_policy",
+   "effective_from": "2025-04-01",
+   "effective_to": "2025-12-31",
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/MTX-FIN-050_approval-matrix_v2025.1.xlsx",
+   "owner": "Group Finance",
+   "source_format": "xlsx",
+   "content_hash": "820f65e5d13373a56cd49318c2a67a73502de0edb237a47689e512b43e8944a3"
+  },
+  {
+   "document_id": "MTX-FIN-050",
+   "version": "2026.1",
+   "title": "Approval Matrix",
+   "doc_type": "internal_policy",
+   "effective_from": "2026-01-01",
+   "effective_to": "2026-03-31",
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/MTX-FIN-050_approval-matrix_v2026.1.xlsx",
+   "owner": "Group Finance",
+   "source_format": "xlsx",
+   "content_hash": "1ce5ead89bb0c8a98a7cbee4a73a790c0346c2f44e2e07368a44f284b6c50853"
+  },
+  {
+   "document_id": "MTX-FIN-050",
+   "version": "2026.2",
+   "title": "Approval Matrix",
+   "doc_type": "internal_policy",
+   "effective_from": "2026-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/MTX-FIN-050_approval-matrix_v2026.2.xlsx",
+   "owner": "Group Finance",
+   "source_format": "xlsx",
+   "content_hash": "e980d20d44e80088eae85c507f49bc7e67059c4bf1836ad020de29bd34ca9961"
+  },
+  {
+   "document_id": "CAT-AWS-051",
+   "version": "2026.1",
+   "title": "AWS Approved Instance Catalogue",
+   "doc_type": "resource_catalog",
+   "effective_from": "2026-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/CAT-AWS-051_aws-instance-catalogue_v2026.1.xlsx",
+   "owner": "Cloud Platform Team",
+   "source_format": "xlsx",
+   "content_hash": "237cf6fa55cd4745cace7ce4fe3132700ccd6ef531e5222212fad6205743fd98"
+  },
+  {
+   "document_id": "CAT-AZR-052",
+   "version": "2026.1",
+   "title": "Azure Approved VM Size Catalogue",
+   "doc_type": "resource_catalog",
+   "effective_from": "2026-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/CAT-AZR-052_azure-vm-size-catalogue_v2026.1.xlsx",
+   "owner": "Cloud Platform Team",
+   "source_format": "xlsx",
+   "content_hash": "21d3d4bd7ae8195f8b451198c86e387135c31ed9fee0841d9c772e777ccd7bce"
+  },
+  {
+   "document_id": "CAT-ONP-053",
+   "version": "PV-2024.2",
+   "title": "Private Cloud Service Catalogue and Rate Card",
+   "doc_type": "resource_catalog",
+   "effective_from": "2024-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/CAT-ONP-053_private-cloud-catalogue-and-rates_PV-2024.2.xlsx",
+   "owner": "Group Shared Services",
+   "source_format": "xlsx",
+   "content_hash": "f942bc614aa0e85d8da29c42c5265f18db1e4a46e4d7504c67d4dd3cee50925e"
+  },
+  {
+   "document_id": "CAT-ONP-054",
+   "version": "2026-10",
+   "title": "Private Cloud Host Inventory and Capacity",
+   "doc_type": "resource_catalog",
+   "effective_from": "2026-11-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ONPREM",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/CAT-ONP-054_private-cloud-hosts-and-capacity_2026-10.xlsx",
+   "owner": "Group Shared Services",
+   "source_format": "xlsx",
+   "content_hash": "1169a790e0dca5fca542b70eb9bab3536639b50daeafc3d0c86b35edee9fee71"
+  },
+  {
+   "document_id": "MTX-OPS-055",
+   "version": "1.0",
+   "title": "Storage Tier Matrix",
+   "doc_type": "resource_catalog",
+   "effective_from": "2025-07-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/MTX-OPS-055_storage-tier-matrix_v1.0.xlsx",
+   "owner": "Cloud Platform Team",
+   "source_format": "xlsx",
+   "content_hash": "f83a90b6cdfe73a35ea5bb16b244a226907f6f1d769b18af79115374b73e937f"
+  },
+  {
+   "document_id": "MTX-OPS-056",
+   "version": "1.0",
+   "title": "Rightsizing and Cleanup Rule Matrix",
+   "doc_type": "internal_policy",
+   "effective_from": "2026-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/MTX-OPS-056_rightsizing-and-cleanup-rules_v1.0.xlsx",
+   "owner": "FinOps Team",
+   "source_format": "xlsx",
+   "content_hash": "35852b742f429936dc254c009feae6b9801791be4885e42bddde9615bff9b689"
+  },
+  {
+   "document_id": "GLO-FIN-057",
+   "version": "1.0",
+   "title": "FinOps Glossary and Abbreviations",
+   "doc_type": "data_dictionary",
+   "effective_from": "2025-04-01",
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "hypothetical/meridian/xlsx/GLO-FIN-057_finops-glossary_v1.0.xlsx",
+   "owner": "FinOps Team",
+   "source_format": "xlsx",
+   "content_hash": "3662a820ac29b3891e66829a6f04beca2bfe77a88b2da54b09776c363ea4d31c"
+  },
+  {
+   "document_id": "PUB-AWS-COST-OPTIMIZATION-PILLAR",
+   "version": "2026-10-11",
+   "title": "Cost Optimization Pillar - AWS Well-Architected Framework - Cost Optimization Pillar",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "f1480aeb6038b9dbabafc2bd273feabb723758153b20fbb32245e798a399dc0b"
+  },
+  {
+   "document_id": "PUB-AWS-COST-OPTIMIZATION-PILLAR-GUIDE",
+   "version": "2026-10-11",
+   "title": "Cost Optimization Pillar - AWS Well-Architected Framework",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/pdfs/wellarchitected/latest/cost-optimization-pillar/wellarchitected-cost-optimization-pillar.pdf",
+   "owner": "public source",
+   "source_format": "pdf",
+   "content_hash": "8ba48dad19cf2b0ab8b3fa6d08a9dd65b12bd5f54b902e70a3a232e79959e347"
+  },
+  {
+   "document_id": "PUB-AWS-CUR2-SCHEMA",
+   "version": "2026-10-11",
+   "title": "Cost and Usage Report (CUR) 2.0 - AWS Data Exports",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/cur/latest/userguide/table-dictionary-cur2.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "db86af87a39bc0613994f5ea1c04502ee47feb3fef3ce7ce273ac3b990295e73"
+  },
+  {
+   "document_id": "PUB-AWS-DATA-EXPORTS",
+   "version": "2026-10-11",
+   "title": "What is AWS Data Exports? - AWS Data Exports",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/cur/latest/userguide/what-is-data-exports.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "8b7a8342fd63aefc71e32ba636a91dd6ea0cdf5819e56f921c7f5c753a125991"
+  },
+  {
+   "document_id": "PUB-AWS-COST-ALLOCATION-TAGS",
+   "version": "2026-10-11",
+   "title": "Organizing and tracking costs using AWS cost allocation tags - AWS Billing",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "8afd50c844de467576b35bbe3678c8553562551bdc97f61c5a3ab9d08d2790be"
+  },
+  {
+   "document_id": "PUB-AWS-SAVINGS-PLANS-GUIDE",
+   "version": "2026-10-11",
+   "title": "Savings Plans - User Guide",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/pdfs/savingsplans/latest/userguide/savingsplans.pdf",
+   "owner": "public source",
+   "source_format": "pdf",
+   "content_hash": "193b73e2209e406979137fa24a94b5acf33d32ab20c5a96b30c406c13522650e"
+  },
+  {
+   "document_id": "PUB-AWS-SAVINGS-PLANS-VERSUS-RI",
+   "version": "2026-10-11",
+   "title": "Compute Savings Plans and Reserved Instances - Savings Plans",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/savingsplans/latest/userguide/sp-ris.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "f9b26de659020903237807a7ba4a6263109b1deff1d7f405616fe997d68390a5"
+  },
+  {
+   "document_id": "PUB-AZURE-COST-MANAGEMENT-EXPORTS",
+   "version": "2026-10-11",
+   "title": "Tutorial - Create and manage Cost Management exports - Microsoft Cost Management | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "a9a15a0e21edf7bf0adc3cc38ba8e53ee0b5ae7a1b52d5d96028621c5fde62f9"
+  },
+  {
+   "document_id": "PUB-AZURE-AMORTIZED-COSTS",
+   "version": "2026-10-11",
+   "title": "View amortized benefit costs - Microsoft Cost Management | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/view-amortized-costs",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "47c09648f4f4d10a58271bffed0a7174dbca0ddb9331ac5576297009e5a14261"
+  },
+  {
+   "document_id": "PUB-AZURE-SAVINGS-PLAN-VERSUS-RESERVATION",
+   "version": "2026-10-11",
+   "title": "Decide between a savings plan and a reservation - Microsoft Cost Management | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/decide-between-savings-plan-reservation",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "5a3db3d34b5b36e9f4a32a11ec6d28af721a297059ef318ed4cb378facfb2f1d"
+  },
+  {
+   "document_id": "PUB-AZURE-FINOPS-RATE-OPTIMIZATION",
+   "version": "2026-10-11",
+   "title": "Rate optimization - Cloud Computing | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/cloud-computing/finops/framework/optimize/rates",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "f9139caeee0344069ca55aa28a2fdb767d777e5b88aedd8218ed1aad0ab6e643"
+  },
+  {
+   "document_id": "PUB-FINOPS-FRAMEWORK-FRAMEWORK-2024",
+   "version": "2026-10-11",
+   "title": "Key 2024 Changes to the FinOps Framework: Evolving the Framework with the Practice of FinOps",
+   "doc_type": "finops_framework",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "https://www.finops.org/insights/2024-finops-framework/",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "ebc6d650633f8413fb5445223f6d305f60c643d3af488d5fdd7b4cb82b5d4ea1"
+  },
+  {
+   "document_id": "PUB-FINOPS-FRAMEWORK-FRAMEWORK-2025",
+   "version": "2026-10-11",
+   "title": "Framework 2025 reflects the addition of Scopes as a core element of the FinOps Framework.",
+   "doc_type": "finops_framework",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "https://www.finops.org/insights/2025-finops-framework/",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "f311f3d939fa17bb7d3fc27291117cf3acea02c76c44f6eb55b3b434bc1315fd"
+  },
+  {
+   "document_id": "PUB-FINOPS-FRAMEWORK-FRAMEWORK-2025-POSTER",
+   "version": "2026-10-11",
+   "title": "framework-2025-poster",
+   "doc_type": "finops_framework",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "https://www.finops.org/wp-content/uploads/2025/05/English-FinOps-Framework-2025.pdf",
+   "owner": "public source",
+   "source_format": "pdf",
+   "content_hash": "a0fbc647a54b8ac0288ae51207857a138360f9fba46e2c4168f7e4a234a28db3"
+  },
+  {
+   "document_id": "PUB-FINOPS-FRAMEWORK-FOCUS-1.1",
+   "version": "2026-10-11",
+   "title": "FinOps Open Cost and Usage Specification",
+   "doc_type": "finops_framework",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "https://focus.finops.org/wp-content/uploads/2024/11/FOCUS-spec-v1_1.pdf",
+   "owner": "public source",
+   "source_format": "pdf",
+   "content_hash": "e7926718c1f70952a7b33baaf76f8e6a578a778047fcfe46c624e4a454dffaae"
+  },
+  {
+   "document_id": "PUB-AWS-SAVINGS-PLANS",
+   "version": "2026-10-11",
+   "title": "What are Savings Plans? - Savings Plans",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/savingsplans/latest/userguide/what-is-savings-plans.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "eb5484fe3ba68dfa4b3b8c51a3a6eeeb051dc3f4a42382c797da00a7f2e96fcc"
+  },
+  {
+   "document_id": "PUB-AZURE-SAVINGS-PLANS",
+   "version": "2026-10-11",
+   "title": "Save with Azure savings plans - Microsoft Cost Management | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "08e47c1cf2b924ed72922433b39799b837d732798e00bd27fe5452ac9ca3bf1c"
+  },
+  {
+   "document_id": "PUB-AWS-COMPUTE-OPTIMIZER-OVERVIEW",
+   "version": "2026-11-28",
+   "title": "What is AWS Compute Optimizer? - AWS Compute Optimizer",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/compute-optimizer/latest/ug/what-is-compute-optimizer.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "aa7d0912094ae481cb7b84b38026ab6de6a6900499881f5d6e61c5b0b02dd3d6"
+  },
+  {
+   "document_id": "PUB-AWS-COMPUTE-OPTIMIZER-EC2",
+   "version": "2026-11-28",
+   "title": "Viewing EC2 instance recommendations - AWS Compute Optimizer",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/compute-optimizer/latest/ug/view-ec2-recommendations.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "d063e9e920da35eed27847fc76a93db0782b658d7ecce91a214fe5352d974cca"
+  },
+  {
+   "document_id": "PUB-AWS-CE-RIGHTSIZING",
+   "version": "2026-11-28",
+   "title": "Optimizing your cost with rightsizing recommendations - AWS Cost Management",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/cost-management/latest/userguide/ce-rightsizing.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "d4d3d8de79cca60848441a0a087b7677233c252ea8905d5deefe989214cd17c3"
+  },
+  {
+   "document_id": "PUB-AWS-COST-ANOMALY-DETECTION",
+   "version": "2026-11-28",
+   "title": "Detecting unusual spend with AWS Cost Anomaly Detection - AWS Cost Management",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/cost-management/latest/userguide/manage-ad.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "ffd1f9d63d38b3612fd561a0952563ebdb5064bd749f0c5704020ca7f4cda930"
+  },
+  {
+   "document_id": "PUB-AWS-EC2-GENERAL-PURPOSE-SPECS",
+   "version": "2026-11-28",
+   "title": "Specifications for Amazon EC2 general purpose instances - Amazon EC2",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "87dedef13029f8209ce52811790e2c0146ee0369b71ba8c72519b9d1de811130"
+  },
+  {
+   "document_id": "PUB-AWS-EC2-COMPUTE-OPTIMIZED-SPECS",
+   "version": "2026-11-28",
+   "title": "Specifications for Amazon EC2 compute optimized instances - Amazon EC2",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/ec2/latest/instancetypes/co.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "febbb7907e2eaef0f34ea0eae1adf4de107e7c7f1f6542e5bca0452b3775f5cd"
+  },
+  {
+   "document_id": "PUB-AWS-EC2-MEMORY-OPTIMIZED-SPECS",
+   "version": "2026-11-28",
+   "title": "Specifications for Amazon EC2 memory optimized instances - Amazon EC2",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/ec2/latest/instancetypes/mo.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "603b9d4661bfa413c5cf1825373a3cd04658196daf51c07d32b163ff802b7bfa"
+  },
+  {
+   "document_id": "PUB-AWS-EC2-RESERVED-INSTANCES",
+   "version": "2026-11-28",
+   "title": "Reserved Instances for Amazon EC2 overview - Amazon Elastic Compute Cloud",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-reserved-instances.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "49c482785604d48ac9e8ddf504649c3fa6381713500b7c9c0de6165e37ca245a"
+  },
+  {
+   "document_id": "PUB-AWS-RDS-INSTANCE-CLASSES",
+   "version": "2026-11-28",
+   "title": "DB instance classes - Amazon Relational Database Service",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "40f97ad7cea1ffbda8269cb02d94bda3a7e3dcaef06df088f4bf0a0711a5d1ef"
+  },
+  {
+   "document_id": "PUB-AWS-EBS-VOLUME-TYPES",
+   "version": "2026-11-28",
+   "title": "Amazon EBS volume types - Amazon EBS",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volume-types.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "1cf80e3c595aa2a30d8ccd5108ec1fe61f6914122fc80e3c1e9485bc2ae7ff58"
+  },
+  {
+   "document_id": "PUB-AWS-S3-STORAGE-CLASSES",
+   "version": "2026-11-28",
+   "title": "Understanding and managing Amazon S3 storage classes - Amazon Simple Storage Service",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "23719b7a3ac9780740bb91d43c1810eb5be4a9d204ecaacf6f2cfd4195a0b33a"
+  },
+  {
+   "document_id": "PUB-AWS-S3-INTELLIGENT-TIERING",
+   "version": "2026-11-28",
+   "title": "How S3 Intelligent-Tiering works - Amazon Simple Storage Service",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/intelligent-tiering-overview.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "a3c74e5ccef55f701c73da532d4030ee1e0b8155532f4b03affac90f803b23f5"
+  },
+  {
+   "document_id": "PUB-AWS-S3-LIFECYCLE",
+   "version": "2026-11-28",
+   "title": "Managing the lifecycle of objects - Amazon Simple Storage Service",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AWS",
+   "access_roles": [],
+   "source_uri": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lifecycle-mgmt.html",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "46121957e9b42ad1e050a58481f5b8f00cf59498480e464712cd095f353b7502"
+  },
+  {
+   "document_id": "PUB-AZURE-ADVISOR-COST-RECOMMENDATIONS",
+   "version": "2026-11-28",
+   "title": "Optimize virtual machine (VM) or virtual machine scale set (VMSS) spend by resizing or shutting down underutilized instances - Azure Advisor | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/advisor/advisor-cost-recommendations",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "1b98828c12b98ac10bed0dcbb715c718c4f3ff9804f001bb83c210f6b74dbac6"
+  },
+  {
+   "document_id": "PUB-AZURE-ADVISOR-COST-REFERENCE",
+   "version": "2026-11-28",
+   "title": "Cost recommendations - Azure Advisor | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/advisor/advisor-reference-cost-recommendations",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "ee95e0396421daeacda51c4e39ed8abd6655c54df5bd02872b6301fea4202312"
+  },
+  {
+   "document_id": "PUB-AZURE-VM-SIZES-OVERVIEW",
+   "version": "2026-11-28",
+   "title": "Virtual machine sizes overview - Azure Virtual Machines | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/overview",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "9f23f451477b79eb8bd8b5dd3f82c0dfd1466786f7f0aca09f84983a1a71dfa8"
+  },
+  {
+   "document_id": "PUB-AZURE-VM-DSV5-SERIES",
+   "version": "2026-11-28",
+   "title": "Dsv5 size series - Azure Virtual Machines | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dsv5-series",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "813673b4208e4c456e9a856830536b802178f248df26f765e6f6a364e423ab9a"
+  },
+  {
+   "document_id": "PUB-AZURE-VM-ESV5-SERIES",
+   "version": "2026-11-28",
+   "title": "Esv5 size series - Azure Virtual Machines | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/esv5-series",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "4b0435441711ea6a8f0b8eb9f176ccfef58afd77326bedc5c931fd03b3fdd1f6"
+  },
+  {
+   "document_id": "PUB-AZURE-MANAGED-DISK-TYPES",
+   "version": "2026-11-28",
+   "title": "Select a disk type for Azure IaaS VMs - managed disks - Azure Virtual Machines | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/virtual-machines/disks-types",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "27e698cde521ea930356b380e7964a091d49e8fda99f64726a2cef647092e156"
+  },
+  {
+   "document_id": "PUB-AZURE-BLOB-ACCESS-TIERS",
+   "version": "2026-11-28",
+   "title": "Access tiers for blob data - Azure Storage | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "f953253fbae5e6a0cefe0be9c7d602f4e419c46119f276cf5171f1018eb15fa1"
+  },
+  {
+   "document_id": "PUB-AZURE-BLOB-LIFECYCLE",
+   "version": "2026-11-28",
+   "title": "Azure Blob Storage lifecycle management overview - Azure Blob Storage | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "df1cf094514b626c23953f506648658fea58e037ae87c59c0519d0043bf27cc0"
+  },
+  {
+   "document_id": "PUB-AZURE-RESERVATIONS-OVERVIEW",
+   "version": "2026-11-28",
+   "title": "What are Azure Reservations? - Microsoft Cost Management | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/save-compute-costs-reservations",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "1d883d7ec6d4cae5b19ed712c6ca70cd460d412f2c806157e1c11fd59298e110"
+  },
+  {
+   "document_id": "PUB-AZURE-COST-ANOMALY-ALERTS",
+   "version": "2026-11-28",
+   "title": "Identify anomalies and unexpected changes in cost - Microsoft Cost Management | Microsoft Learn",
+   "doc_type": "vendor_reference",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "AZURE",
+   "access_roles": [],
+   "source_uri": "https://learn.microsoft.com/en-us/azure/cost-management-billing/understand/analyze-unexpected-charges",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "0896d07312729105541c6397fd1cc5860931d3099523bf596093217870dffe64"
+  },
+  {
+   "document_id": "PUB-FINOPS-FRAMEWORK-SCOPE-OVERVIEW",
+   "version": "2026-11-28",
+   "title": "FinOps Scopes",
+   "doc_type": "finops_framework",
+   "effective_from": null,
+   "effective_to": null,
+   "business_units": [
+    "ALL"
+   ],
+   "cloud_provider": "ALL",
+   "access_roles": [],
+   "source_uri": "https://www.finops.org/framework/scopes/",
+   "owner": "public source",
+   "source_format": "html",
+   "content_hash": "2dab6a411adce8fb7ae1e4e48a9049ab94980cd9899f6be14cd02a434ca3dc9d"
+  }
+ ]
+}

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1490" viewBox="0 0 1800 1490" role="img" aria-labelledby="title desc">
+<title id="title">Proposed Cost Analysis query routing</title>
+<desc id="desc">Check answerability and authorization, then route to verified queries, semantic compilation, model SQL generation, or analyst assistance. Successful query paths share validation, controlled execution, and evidence checks.</desc>
+<rect width="1800" height="1490" fill="#f7f9fc"/>
+<text x="60" y="55" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="700" fill="#18314b">Cost Analysis: proposed query routing</text>
+<text x="60" y="107" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#526b83">Design proposal | Option B not implemented | All query paths retain the same access boundaries</text>
+<rect x="650" y="155" width="500" height="76" rx="18" fill="#e9f1ff" stroke="#91b4e8" stroke-width="2"/>
+<text x="900.0" y="193.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">User question</text>
+<rect x="530" y="280" width="740" height="90" rx="18" fill="#e9f1ff" stroke="#91b4e8" stroke-width="2"/>
+<text x="900.0" y="325.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Interpret request and check answerability</text>
+<polyline points="900,231 900,280" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="900.0,280.0 893.9,267.4 906.1,267.4" fill="#627b94"/>
+<polyline points="900,370 900,407" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="240,407 1560,407" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="240,407 240,485" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="240.0,485.0 233.9,472.4 246.1,472.4" fill="#627b94"/>
+<rect x="170.0" y="428" width="140.0" height="34" fill="#f7f9fc"/>
+<text x="240" y="445" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Ambiguous</text>
+<polyline points="680,407 680,485" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="680.0,485.0 673.9,472.4 686.1,472.4" fill="#627b94"/>
+<rect x="600.0" y="428" width="160.0" height="34" fill="#f7f9fc"/>
+<text x="680" y="445" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Unauthorized</text>
+<polyline points="1120,407 1120,485" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1120.0,485.0 1113.9,472.4 1126.1,472.4" fill="#627b94"/>
+<rect x="1043.0" y="428" width="154.0" height="34" fill="#f7f9fc"/>
+<text x="1120" y="445" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Missing data</text>
+<polyline points="1560,407 1560,485" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1560.0,485.0 1553.9,472.4 1566.1,472.4" fill="#627b94"/>
+<rect x="1437.5" y="428" width="245.0" height="34" fill="#f7f9fc"/>
+<text x="1560" y="445" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Clear + data available</text>
+<rect x="40" y="485" width="400" height="100" rx="18" fill="#fff5df" stroke="#dfc17a" stroke-width="2"/>
+<text x="240.0" y="535.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#18314b">Clarify and revalidate</text>
+<rect x="480" y="485" width="400" height="100" rx="18" fill="#fff0f0" stroke="#e2a7a7" stroke-width="2"/>
+<text x="680.0" y="535.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#18314b">Deny</text>
+<rect x="920" y="485" width="400" height="100" rx="18" fill="#fff5df" stroke="#dfc17a" stroke-width="2"/>
+<text x="1120.0" y="535.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#18314b">Explain missing sources</text>
+<rect x="1360" y="485" width="400" height="100" rx="18" fill="#e9f1ff" stroke="#91b4e8" stroke-width="2"/>
+<text x="1560.0" y="517.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Route by query</text>
+<text x="1560.0" y="552.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">capability</text>
+<polyline points="1560,585 1560,645" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="240,645 1560,645" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="240,645 240,790" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="240.0,790.0 233.9,777.4 246.1,777.4" fill="#627b94"/>
+<rect x="44" y="674" width="392" height="81" fill="#f7f9fc"/>
+<text x="240" y="698" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Existing tool fully</text>
+<text x="240" y="729" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">covers the request</text>
+<polyline points="680,645 680,790" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="680.0,790.0 673.9,777.4 686.1,777.4" fill="#627b94"/>
+<rect x="484" y="674" width="392" height="81" fill="#f7f9fc"/>
+<text x="680" y="698" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">New combination of</text>
+<text x="680" y="729" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">defined metrics</text>
+<polyline points="1120,645 1120,790" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1120.0,790.0 1113.9,777.4 1126.1,777.4" fill="#627b94"/>
+<rect x="924" y="674" width="392" height="81" fill="#f7f9fc"/>
+<text x="1120" y="698" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Business value +</text>
+<text x="1120" y="729" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">pilot eligibility</text>
+<polyline points="1560,645 1560,790" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="1560.0,790.0 1553.9,777.4 1566.1,777.4" fill="#627b94"/>
+<rect x="1364" y="674" width="392" height="81" fill="#f7f9fc"/>
+<text x="1560" y="698" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#18314b">Not supported</text>
+<rect x="40" y="790" width="400" height="145" rx="18" fill="#edf7f2" stroke="#8cbea6" stroke-width="2"/>
+<text x="240.0" y="827.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Approach 1</text>
+<text x="240.0" y="862.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">Verified tool or</text>
+<text x="240.0" y="897.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">parameterized query</text>
+<rect x="480" y="790" width="400" height="145" rx="18" fill="#eaf3ff" stroke="#91b4e8" stroke-width="2"/>
+<text x="680.0" y="827.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Option A / Approach 2</text>
+<text x="680.0" y="862.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">Structured request</text>
+<text x="680.0" y="897.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">and SQL compilation</text>
+<rect x="920" y="790" width="400" height="145" rx="18" fill="#f2edff" stroke="#b6a1dc" stroke-width="2"/>
+<text x="1120.0" y="827.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Option B / Approach 3</text>
+<text x="1120.0" y="862.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">Context retrieval and</text>
+<text x="1120.0" y="897.5" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">model SQL generation</text>
+<rect x="1360" y="790" width="400" height="145" rx="18" fill="#fff5df" stroke="#dfc17a" stroke-width="2"/>
+<text x="1560.0" y="845.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="400" fill="#18314b">Record request or</text>
+<text x="1560.0" y="880.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="25" font-weight="400" fill="#18314b">involve an analyst</text>
+<polyline points="240,935 240,1000" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="680,935 680,1000" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="1120,935 1120,1000" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="240,1000 1120,1000" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="680,1000 680,1070" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="680.0,1070.0 673.9,1057.4 686.1,1057.4" fill="#627b94"/>
+<rect x="250" y="1070" width="860" height="100" rx="18" fill="#edf7f2" stroke="#8cbea6" stroke-width="2"/>
+<text x="680.0" y="1120.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Validate and execute within controls</text>
+<polyline points="680,1170 680,1240" fill="none" stroke="#627b94" stroke-width="3" stroke-linejoin="round"/>
+<polygon points="680.0,1240.0 673.9,1227.4 686.1,1227.4" fill="#627b94"/>
+<rect x="250" y="1240" width="860" height="100" rx="18" fill="#edf7f2" stroke="#8cbea6" stroke-width="2"/>
+<text x="680.0" y="1290.0" text-anchor="middle" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="27" font-weight="700" fill="#18314b">Check results and answer with evidence</text>
+<text x="1230" y="1090" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700" fill="#18314b">Routing guardrails</text>
+<text x="1230" y="1140" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#526b83">Clarify ambiguity before execution.</text>
+<text x="1230" y="1183" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#526b83">Missing data is not a template miss.</text>
+<text x="1230" y="1226" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#526b83">Never retry around access denial.</text>
+<text x="1230" y="1269" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#526b83">Fallback must answer the same question.</text>
+<text x="1230" y="1312" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#526b83">Recommendations remain advisory.</text>
+<text x="60" y="1425" text-anchor="start" dominant-baseline="central" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="400" fill="#526b83">Source: Cost Analysis Query Capability Enhancement Plan, section 7.5 | 2026-10-25</text>
+</svg>

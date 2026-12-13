@@ -1,0 +1,153 @@
+"""Wires the whole agent together on one machine, with no cloud and no model API.
+
+Each cloud component has a local stand-in behind the same interface: DuckDB for
+Athena, in-process MCP servers for the tool services, an in-memory index for the
+search cluster, a scripted reasoner for the models, SQLite for Postgres, and a
+local key pair for the identity provider.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from finops_agent.agents.prompts import PROMPT_VERSION
+from finops_agent.agents.reasoner import ModelRouter, Reasoner
+from finops_agent.agents.scripted import ScriptedReasoner
+from finops_agent.checks.business_rules import RULES_VERSION
+from finops_agent.clock import Clock, fixed_clock, system_clock
+from finops_agent.graph.state import Dependencies, Limits
+from finops_agent.identity.directory import CallerAuthenticator, PermissionDirectory
+from finops_agent.identity.seed import DemoUser, seed_access
+from finops_agent.identity.tokens import LocalIssuer
+from finops_agent.observability.tracing import setup_local_tracing
+from finops_agent.persistence.store import Store, create_store_engine
+from finops_agent.query_service.executor import DuckDBExecutor
+from finops_agent.query_service.mcp_server import build_query_server
+from finops_agent.query_service.service import QueryService
+from finops_agent.retrieval_service.bootstrap import KnowledgeBase, build_knowledge_base
+from finops_agent.retrieval_service.documents import SourceDocument
+from finops_agent.retrieval_service.mcp_server import build_knowledge_server
+from finops_agent.runtime.service import AgentService
+from finops_agent.runtime.versions import version_bundle
+from finops_agent.ticketing.mcp_server import build_ticketing_server
+from finops_agent.ticketing.tracker import TicketTracker
+from finops_agent.tools.gateway import InMemoryEndpoint, ToolGateway
+
+
+@dataclass
+class LocalRuntime:
+    service: AgentService
+    issuer: LocalIssuer
+    store: Store
+    gateway: ToolGateway
+    knowledge: KnowledgeBase
+    tickets: TicketTracker
+    # ScriptedReasoner by default (the offline evals queue faults on it).
+    haiku: Reasoner
+    sonnet: Reasoner
+    _executor: DuckDBExecutor
+    _checkpoints: sqlite3.Connection
+
+    def token_for(self, user: DemoUser, **options: object) -> str:
+        return self.issuer.issue(user.user_id, user.groups, **options)
+
+    def close(self) -> None:
+        self.gateway.close()
+        self._executor.close()
+        self._checkpoints.close()
+
+    def __enter__(self) -> LocalRuntime:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+
+def build_local_runtime(
+    gold_path: Path | str,
+    *,
+    as_of: str | date | None = None,
+    store_url: str | Path | None = None,
+    checkpoint_path: str | Path | None = None,
+    limits: Limits | None = None,
+    clock: Clock | None = None,
+    documents: list[SourceDocument] | None = None,
+    public_docs: Path | None = None,
+    models: dict[str, Reasoner] | None = None,
+) -> LocalRuntime:
+    """Build and start the local stack. ``as_of`` fixes "today" for demos and tests.
+
+    The knowledge base is built from the packaged synthetic documents unless
+    ``documents`` is given. ``public_docs`` adds downloaded public pages from a
+    local folder. ``models`` (``{"haiku": ..., "sonnet": ...}``, see
+    ``agents/factory.py``) replaces the scripted models, e.g. with real Claude.
+    """
+    setup_local_tracing()
+    clock = clock or (fixed_clock(as_of) if as_of else system_clock)
+    store = Store(create_store_engine(store_url))
+    seed_access(store)
+    issuer = LocalIssuer()
+    directory = PermissionDirectory(store)
+    authenticator = CallerAuthenticator(issuer.verifier(), directory)
+
+    executor = DuckDBExecutor(gold_path)
+    query_service = QueryService(executor)
+    query_server = build_query_server(query_service, authenticator, clock)
+    knowledge = build_knowledge_base(documents, public_docs=public_docs)
+    knowledge_server = build_knowledge_server(knowledge.service, authenticator, clock)
+    tickets = TicketTracker()
+    ticketing_server = build_ticketing_server(tickets, authenticator)
+    gateway = ToolGateway(
+        {
+            "query": InMemoryEndpoint(query_server),
+            "knowledge": InMemoryEndpoint(knowledge_server),
+            "ticketing": InMemoryEndpoint(ticketing_server),
+        },
+        store=store,
+    ).start()
+
+    if models is None:
+        haiku: Reasoner = ScriptedReasoner("scripted-haiku")
+        sonnet: Reasoner = ScriptedReasoner("scripted-sonnet")
+    else:
+        haiku, sonnet = models["haiku"], models["sonnet"]
+    router = ModelRouter({"haiku": haiku, "sonnet": sonnet})
+
+    checkpoints = sqlite3.connect(str(checkpoint_path or ":memory:"), check_same_thread=False)
+    deps = Dependencies(
+        gateway=gateway,
+        router=router,
+        store=store,
+        directory=directory,
+        clock=clock,
+        limits=limits or Limits(),
+        versions=lambda: version_bundle(
+            {
+                "prompt_version": PROMPT_VERSION,
+                "models": router.model_ids(),
+                "catalog_version": query_service.catalog.version,
+                "index_version": knowledge.service.index_version,
+                "embedding_model": knowledge.embedder.model_id,
+                "rerank_model": knowledge.service.rerank_model,
+                "rules_version": RULES_VERSION,
+            }
+        ),
+    )
+    service = AgentService(deps, issuer.verifier(), SqliteSaver(checkpoints))
+    return LocalRuntime(
+        service=service,
+        issuer=issuer,
+        store=store,
+        gateway=gateway,
+        knowledge=knowledge,
+        tickets=tickets,
+        haiku=haiku,
+        sonnet=sonnet,
+        _executor=executor,
+        _checkpoints=checkpoints,
+    )
