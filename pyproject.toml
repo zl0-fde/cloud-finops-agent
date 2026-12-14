@@ -4,7 +4,6 @@ version = "1.0.0"
 description = "Controlled multi-cloud FinOps intelligence platform with LangGraph, governed tools, evidence validation, RBAC, and HITL."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
 dependencies = [
   "fastapi>=0.111.0",
   "uvicorn[standard]>=0.30.0",

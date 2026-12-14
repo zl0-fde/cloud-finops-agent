@@ -102,8 +102,3 @@ finops_agent/
 tests/
 docs/                 Architecture, business scenarios, query enhancement
 ```
-
-
-## License
-
-MIT. See [LICENSE](LICENSE).
