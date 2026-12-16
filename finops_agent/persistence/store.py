@@ -108,6 +108,24 @@ proposals = Table(
     Column("updated_at", String(40), nullable=False),
 )
 
+# Charts read from documents that code could not verify: they stay out of the
+# index until a person approves them (finops_agent/retrieval_service/charts.py).
+chart_reviews = Table(
+    "chart_reviews",
+    metadata,
+    Column("chart_id", String(160), primary_key=True),
+    Column("document_id", String(64), nullable=False, index=True),
+    Column("version", String(32), nullable=False),
+    Column("page", Integer, nullable=False),
+    Column("status", String(16), nullable=False),  # needs_review | approved | rejected
+    Column("description", Text),
+    Column("reasons", Text, nullable=False, default="[]"),
+    Column("reader", String(120), nullable=False, default=""),
+    Column("reviewed_by", String(128)),
+    Column("note", Text),
+    Column("updated_at", String(40), nullable=False),
+)
+
 _SENSITIVE_KEY = re.compile(r"token|authorization|secret|password|api[_-]?key|credential", re.I)
 _REDACTED = "[redacted]"
 
@@ -525,3 +543,86 @@ class Store:
                 .all()
             )
         return [proposal for proposal in map(self.get_proposal, ids) if proposal]
+
+    # ------------------------------------------------------------ chart reviews
+
+    def queue_chart(
+        self,
+        *,
+        chart_id: str,
+        document_id: str,
+        version: str,
+        page: int,
+        description: dict[str, Any] | None,
+        reasons: list[str],
+        reader: str,
+    ) -> None:
+        """Put a chart in front of a person. A decision already taken is kept."""
+        with self.engine.begin() as connection:
+            existing = connection.execute(
+                select(chart_reviews.c.status).where(chart_reviews.c.chart_id == chart_id)
+            ).scalar_one_or_none()
+            if existing in ("approved", "rejected"):
+                return
+            values = {
+                "document_id": document_id,
+                "version": version,
+                "page": page,
+                "status": "needs_review",
+                "description": json.dumps(description) if description is not None else None,
+                "reasons": json.dumps(reasons),
+                "reader": reader,
+                "updated_at": _now(),
+            }
+            if existing is None:
+                connection.execute(chart_reviews.insert().values(chart_id=chart_id, **values))
+            else:
+                connection.execute(
+                    chart_reviews.update()
+                    .where(chart_reviews.c.chart_id == chart_id)
+                    .values(**values)
+                )
+
+    def chart_reviews(self, status: str | None = None) -> list[dict[str, Any]]:
+        query = select(chart_reviews).order_by(chart_reviews.c.document_id, chart_reviews.c.page)
+        if status:
+            query = query.where(chart_reviews.c.status == status)
+        with self.engine.connect() as connection:
+            return [
+                {
+                    **dict(row),
+                    "description": json.loads(row["description"]) if row["description"] else None,
+                    "reasons": json.loads(row["reasons"]),
+                }
+                for row in connection.execute(query).mappings()
+            ]
+
+    def decide_chart(
+        self, chart_id: str, *, approve: bool, reviewer: str, note: str = ""
+    ) -> dict[str, Any]:
+        """Approve or reject a queued chart. A chart without a readable description
+        cannot be approved: there is nothing checked to index."""
+        with self.engine.begin() as connection:
+            row = (
+                connection.execute(
+                    select(chart_reviews).where(chart_reviews.c.chart_id == chart_id)
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise KeyError(chart_id)
+            if approve and not row["description"]:
+                raise ValueError("This chart has no readable description to approve")
+            connection.execute(
+                chart_reviews.update()
+                .where(chart_reviews.c.chart_id == chart_id)
+                .values(
+                    status="approved" if approve else "rejected",
+                    reviewed_by=reviewer,
+                    note=note or None,
+                    updated_at=_now(),
+                )
+            )
+        (decided,) = [item for item in self.chart_reviews() if item["chart_id"] == chart_id]
+        return decided
