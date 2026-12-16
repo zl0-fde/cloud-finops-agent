@@ -150,20 +150,18 @@ def test_memory_in_a_sqlite_file_survives_a_restart_and_has_no_vector_index(tmp_
 
 
 def test_the_old_default_cost_basis_table_is_moved_into_memory_once(tmp_path):
+    from finops_agent.persistence.migrate import upgrade
+
     engine = create_store_engine(tmp_path / "old.db")
+    upgrade(engine, "0001")  # a database as the first release left it
     with engine.begin() as connection:
-        connection.execute(
-            text(
-                "CREATE TABLE user_settings (user_id VARCHAR(128), default_cost_basis VARCHAR(32))"
-            )
-        )
         connection.execute(
             text(
                 "INSERT INTO user_settings VALUES ('u-1', 'billed_cost'), "
                 "('u-2', 'effective_cost'), ('u-3', NULL), ('u-4', 'not_a_basis')"
             )
         )
-    Store(engine)  # the other tables
+    Store(engine)  # upgraded to the current schema; user_settings is still there
     memory = UserMemory(InMemoryStore())
     # A preference the user set since then is not overwritten by the old row.
     memory.set_preferences("u-2", Preferences(default_cost_basis="list_cost"))

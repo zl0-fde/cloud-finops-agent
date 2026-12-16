@@ -24,9 +24,7 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
-    inspect,
     select,
-    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
@@ -193,23 +191,14 @@ def is_postgres_url(url: str | Path | None) -> bool:
     return str(url or "").startswith(("postgresql://", "postgres://", "postgresql+"))
 
 
-# Columns added after the first release. ``create_all`` creates missing tables but
-# never alters one, so a database made by an older version gets them added here.
-_ADDED_COLUMNS = (("tasks", "project_id", "VARCHAR(64)"),)
-
-
 class Store:
     def __init__(self, engine: Engine | None = None) -> None:
         self.engine = engine or create_store_engine()
-        metadata.create_all(self.engine)
-        self._add_missing_columns()
+        # The schema is owned by the migrations, not by create_all: an existing
+        # database is upgraded in place, a new one is built step by step.
+        from finops_agent.persistence.migrate import upgrade
 
-    def _add_missing_columns(self) -> None:
-        inspector = inspect(self.engine)
-        for table, column, kind in _ADDED_COLUMNS:
-            if column not in {item["name"] for item in inspector.get_columns(table)}:
-                with self.engine.begin() as connection:
-                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
+        upgrade(self.engine)
 
     # ------------------------------------------------------------------ access
 

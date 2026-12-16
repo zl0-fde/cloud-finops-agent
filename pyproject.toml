@@ -19,6 +19,7 @@ dependencies = [
   "mcp>=1.29.0,<2",
   "pyjwt[crypto]>=2.8.0",
   "sqlalchemy>=1.4,<3",
+  "alembic>=1.13",
   "numpy>=1.26",
   "lxml>=5.0",
   "opentelemetry-sdk>=1.30",
@@ -89,6 +90,7 @@ include = ["finops_agent*"]
 
 [tool.setuptools.package-data]
 "finops_agent.query_service" = ["*.yaml"]
+"finops_agent.persistence" = ["migrations/*.py", "migrations/versions/*.py"]
 "finops_agent.retrieval_service" = ["corpus/*.md", "prebuilt/*.json", "prebuilt/*.gz", "prebuilt/*.npz"]
 
 [tool.ruff]
