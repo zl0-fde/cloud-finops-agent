@@ -47,9 +47,18 @@ ENV PATH="/opt/venv/bin:$PATH" \
     FINOPS_GOLD_PATH=/app/gold/small.duckdb \
     FINOPS_STORE_URL=/data/finops.db \
     FINOPS_WEB_DIR=/app/web
-# The app runs from /opt/venv; the base image's own installers are not needed at
-# run time, and an installer left in an image is a known-vulnerability finding.
-RUN python -m pip uninstall --yes --quiet pip setuptools wheel 2>/dev/null || true
+# Security updates for the OS packages of the base image (glibc, OpenSSL...).
+RUN apt-get update \
+    && apt-get upgrade --yes --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+# The app runs from /opt/venv (copied below). The base image's own installers,
+# including the copies ensurepip keeps, are not needed at run time; left in the
+# image they are known-vulnerability findings.
+RUN find /usr/local/lib -depth \( -name 'pip' -o -name 'pip-*' -o -name 'setuptools' \
+        -o -name 'setuptools-*' -o -name 'wheel' -o -name 'wheel-*' -o -name '_distutils_hack' \
+        -o -name 'distutils-precedence.pth' \) -path '*python3*' -exec rm -rf {} + \
+    && rm -f /usr/local/bin/pip /usr/local/bin/pip3* \
+    && ! find / -xdev \( -name 'setuptools-*' -o -name 'pip-*' \) -not -path '/proc/*' | grep .
 RUN useradd --create-home --uid 10001 finops \
     && mkdir -p /data /app \
     && chown finops:finops /data /app

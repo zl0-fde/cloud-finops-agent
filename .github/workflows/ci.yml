@@ -191,12 +191,25 @@ jobs:
           docker compose restart api
           docker compose up --wait --wait-timeout 120
           python3 scripts/restart_check.py submit
-      - name: Scan the image
+      - name: Scan the image for known vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: finops-agent:local
+          # Vulnerabilities only: secret rules match example text inside third-party
+          # packages (e.g. '"type": "service_account"' in SDK docstrings). Secrets are
+          # scanned in this repository's own files below, where a leak would come from.
+          scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Scan this repository for committed secrets
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          skip-dirs: web/node_modules
           exit-code: "1"
           format: table
       - name: Logs
