@@ -24,6 +24,8 @@ under ``build/``. The personal edition sets three things:
 | ``FINOPS_WEB_DIR`` | ``web/dist`` if built | The React UI build, served at ``/`` |
 | ``FINOPS_OIDC_ISSUER`` | off | Sign in through this OpenID Connect provider (see below) |
 | ``FINOPS_SIGNING_KEY_PATH`` | next to the store | Demo mode: the token signing key file |
+| ``FINOPS_RATE_LIMIT_PER_MINUTE`` | ``30`` | Requests per user per minute (per worker) |
+| ``FINOPS_DAILY_TOKEN_BUDGET`` | ``1000000`` | Model tokens per user per UTC day; 0 is no limit |
 
 Signing in. Without ``FINOPS_OIDC_ISSUER`` the API runs in demo mode: it signs
 tokens itself for the preset demo users (``/demo/login``, only with
@@ -60,6 +62,7 @@ from finops_agent.api.app import create_app
 from finops_agent.identity.tokens import JwksVerifier, JwtVerifier
 from finops_agent.observability.export import configure_export_from_env
 from finops_agent.persistence.store import is_postgres_url
+from finops_agent.runtime.guard import GuardSettings
 from finops_agent.runtime.local import LocalRuntime, build_local_runtime
 from finops_agent.synthetic.gold import GOLD_MODEL_VERSION, GoldConfig, build_gold, gold_version
 
@@ -201,6 +204,7 @@ def build_runtime(settings: ServeSettings, env: Mapping[str, str] | None = None)
         models=None if provider == "scripted" else build_models(env),
         verifier=settings.oidc.verifier() if settings.oidc else None,
         signing_key_path=settings.signing_key_path,
+        guard=GuardSettings.from_env(env),
     )
 
 

@@ -36,6 +36,7 @@ from finops_agent.query_service.service import QueryService
 from finops_agent.retrieval_service.bootstrap import KnowledgeBase, build_knowledge_base
 from finops_agent.retrieval_service.documents import SourceDocument
 from finops_agent.retrieval_service.mcp_server import build_knowledge_server
+from finops_agent.runtime.guard import GuardSettings, UsageGuard
 from finops_agent.runtime.service import AgentService
 from finops_agent.runtime.versions import version_bundle
 from finops_agent.ticketing.mcp_server import build_ticketing_server
@@ -121,6 +122,7 @@ def build_local_runtime(
     models: dict[str, Reasoner] | None = None,
     verifier: JwtVerifier | None = None,
     signing_key_path: str | Path | None = None,
+    guard: GuardSettings | None = None,
 ) -> LocalRuntime:
     """Build and start the local stack. ``as_of`` fixes "today" for demos and tests.
 
@@ -188,7 +190,13 @@ def build_local_runtime(
             }
         ),
     )
-    service = AgentService(deps, verifier, persistence.checkpointer, store=persistence.memory)
+    service = AgentService(
+        deps,
+        verifier,
+        persistence.checkpointer,
+        store=persistence.memory,
+        guard=UsageGuard(store, guard) if guard else None,
+    )
     return LocalRuntime(
         service=service,
         issuer=issuer,

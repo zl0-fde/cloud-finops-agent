@@ -36,6 +36,7 @@ from finops_agent.identity.seed import DEMO_USERS
 from finops_agent.identity.tokens import InvalidToken
 from finops_agent.observability.logs import http_request_id, log_event
 from finops_agent.observability.metrics import CONTENT_TYPE, metrics
+from finops_agent.runtime.guard import LimitExceeded
 from finops_agent.runtime.service import (
     AgentService,
     MemoryUnavailable,
@@ -200,6 +201,14 @@ def create_app(
     @app.exception_handler(PreferenceRejected)
     def preference_rejected(_: Request, exc: PreferenceRejected) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    @app.exception_handler(LimitExceeded)
+    def limit_exceeded(_: Request, exc: LimitExceeded) -> JSONResponse:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": str(exc), "reason": exc.reason},
+            headers={"Retry-After": str(exc.retry_after)},
+        )
 
     @app.exception_handler(NotAuthorized)
     def not_authorized(_: Request, exc: NotAuthorized) -> JSONResponse:

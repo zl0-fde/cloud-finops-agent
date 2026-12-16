@@ -108,6 +108,17 @@ proposals = Table(
     Column("updated_at", String(40), nullable=False),
 )
 
+# Model use per user per day (UTC), for the daily token budget. Counts only.
+user_daily_usage = Table(
+    "user_daily_usage",
+    metadata,
+    Column("user_id", String(128), primary_key=True),
+    Column("day", String(10), primary_key=True),  # YYYY-MM-DD, UTC
+    Column("requests", Integer, nullable=False, default=0),
+    Column("input_tokens", Integer, nullable=False, default=0),
+    Column("output_tokens", Integer, nullable=False, default=0),
+)
+
 # Charts read from documents that code could not verify: they stay out of the
 # index until a person approves them (finops_agent/retrieval_service/charts.py).
 chart_reviews = Table(
@@ -626,3 +637,49 @@ class Store:
             )
         (decided,) = [item for item in self.chart_reviews() if item["chart_id"] == chart_id]
         return decided
+
+    # ------------------------------------------------------------- daily usage
+
+    def add_usage(
+        self, user_id: str, day: str, *, requests: int = 0, input_tokens: int = 0,
+        output_tokens: int = 0,
+    ) -> None:  # fmt: skip
+        """Add to one user's counters for one day. Safe when two workers add at once."""
+        from sqlalchemy.exc import IntegrityError
+
+        key = (user_daily_usage.c.user_id == user_id) & (user_daily_usage.c.day == day)
+        increment = {
+            "requests": user_daily_usage.c.requests + requests,
+            "input_tokens": user_daily_usage.c.input_tokens + input_tokens,
+            "output_tokens": user_daily_usage.c.output_tokens + output_tokens,
+        }
+        for _ in range(2):
+            with self.engine.begin() as connection:
+                if connection.execute(
+                    user_daily_usage.update().where(key).values(**increment)
+                ).rowcount:
+                    return
+                try:
+                    with connection.begin_nested():
+                        connection.execute(
+                            user_daily_usage.insert().values(
+                                user_id=user_id,
+                                day=day,
+                                requests=requests,
+                                input_tokens=input_tokens,
+                                output_tokens=output_tokens,
+                            )  # fmt: skip
+                        )
+                    return
+                except IntegrityError:
+                    pass  # another worker inserted the row first: add to it instead
+
+    def usage_on(self, user_id: str, day: str) -> dict[str, int]:
+        query = select(user_daily_usage).where(
+            (user_daily_usage.c.user_id == user_id) & (user_daily_usage.c.day == day)
+        )
+        with self.engine.connect() as connection:
+            row = connection.execute(query).mappings().first()
+        if row is None:
+            return {"requests": 0, "input_tokens": 0, "output_tokens": 0}
+        return {key: int(row[key]) for key in ("requests", "input_tokens", "output_tokens")}

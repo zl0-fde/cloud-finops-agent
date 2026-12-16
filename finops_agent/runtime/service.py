@@ -31,6 +31,7 @@ from finops_agent.observability.tracing import (
     start_span,
 )
 from finops_agent.observability.usage import usage_summary
+from finops_agent.runtime.guard import UsageGuard
 from finops_agent.tools.gateway import Caller, ToolCall
 
 _log = logging.getLogger("finops_agent.requests")
@@ -80,9 +81,16 @@ class AgentResponse:
 
 class AgentService:
     def __init__(
-        self, deps: Dependencies, verifier: JwtVerifier, checkpointer: Any, store: Any = None
+        self,
+        deps: Dependencies,
+        verifier: JwtVerifier,
+        checkpointer: Any,
+        store: Any = None,
+        guard: UsageGuard | None = None,
     ) -> None:
-        """``store`` is the LangGraph Store for long-term memory; ``None`` runs without it."""
+        """``store`` is the LangGraph Store for long-term memory; ``None`` runs without it.
+        ``guard`` applies per-user rate and token limits; ``None`` applies none."""
+        self._guard = guard
         self._deps = deps
         self._verifier = verifier
         self._graph = build_graph(deps, checkpointer, store)
@@ -108,6 +116,7 @@ class AgentService:
     def ask(self, access_token: str, question: str, thread_id: str | None = None) -> AgentResponse:
         """Start a request. Raises ``InvalidToken`` if the token does not verify."""
         identity = self._verifier.verify(access_token)
+        self._admit(identity)
         thread_id = thread_id or uuid.uuid4().hex
         request_id = f"req-{uuid.uuid4().hex[:12]}"
         redacted = redact_sensitive(question)
@@ -126,6 +135,7 @@ class AgentService:
         """Like ``ask``, but yields ``("progress", {"node": ...})`` as each step finishes
         and ends with ``("result", AgentResponse)``. The token is verified first."""
         identity = self._verifier.verify(access_token)
+        self._admit(identity)
         thread_id = thread_id or uuid.uuid4().hex
         request_id = f"req-{uuid.uuid4().hex[:12]}"
         redacted = redact_sensitive(question)
@@ -154,7 +164,7 @@ class AgentService:
             if interrupts:
                 state["__interrupt__"] = interrupts
             response = self._response(state, request_id, thread_id)
-            self._finish_span(span, response, "ask_stream", started)
+            self._finish_span(span, response, "ask_stream", started, self._guard, identity.user_id)
         yield "result", response
 
     def reply(self, access_token: str, thread_id: str, text: str) -> AgentResponse:
@@ -172,6 +182,7 @@ class AgentService:
 
     def _resume(self, access_token: str, thread_id: str, node: str, value: Any) -> AgentResponse:
         identity = self._verifier.verify(access_token)
+        self._admit(identity)
         config = self._config(identity, thread_id)
         snapshot = self._graph.get_state(config)
         if node not in snapshot.next:
@@ -210,7 +221,12 @@ class AgentService:
             resume=value,
             update={"auth": {**principal.model_dump(mode="json"), "authorized": True}},
         )
-        return self._invoke(f"resume_{node}", command, config, context)
+        earlier = snapshot.values.get("model_calls") or []
+        counted = (
+            sum(int(call.get("input_tokens") or 0) for call in earlier),
+            sum(int(call.get("output_tokens") or 0) for call in earlier),
+        )
+        return self._invoke(f"resume_{node}", command, config, context, counted)
 
     def _expire_orphaned_drafts(self, user_id: str, thread_id: str) -> AgentResponse | None:
         """The checkpoint is gone but the store still holds this user's drafts.
@@ -256,6 +272,13 @@ class AgentService:
             flags=["checkpoint_lost"],
         )
 
+    # ------------------------------------------------------------------ limits
+
+    def _admit(self, identity: VerifiedIdentity) -> None:
+        """Raises ``LimitExceeded`` before any work if the user is over a limit."""
+        if self._guard is not None:
+            self._guard.admit(identity.user_id)
+
     # ------------------------------------------------------------------ tracing
 
     def _root_attributes(self, action: str, context: RunContext) -> dict[str, Any]:
@@ -273,10 +296,22 @@ class AgentService:
 
     @staticmethod
     def _finish_span(
-        span: Any, response: AgentResponse, action: str = "ask", started: float | None = None
+        span: Any,
+        response: AgentResponse,
+        action: str = "ask",
+        started: float | None = None,
+        guard: UsageGuard | None = None,
+        user_id: str | None = None,
+        counted: tuple[int, int] = (0, 0),
     ) -> None:
         seconds = time.perf_counter() - started if started is not None else 0.0
         metrics().record_request(action, response.status, response.intent, seconds)
+        if guard is not None and user_id:
+            guard.record(
+                user_id,
+                max(0, int(response.usage.get("input_tokens", 0)) - counted[0]),
+                max(0, int(response.usage.get("output_tokens", 0)) - counted[1]),
+            )
         log_event(
             _log,
             "request finished",
@@ -312,8 +347,14 @@ class AgentService:
             span.set_attribute("output.value", response.answer)
 
     def _invoke(
-        self, action: str, value: Any, config: dict[str, Any], context: RunContext
+        self,
+        action: str,
+        value: Any,
+        config: dict[str, Any],
+        context: RunContext,
+        counted: tuple[int, int] = (0, 0),
     ) -> AgentResponse:
+        """``counted``: tokens of a resumed thread already counted before it paused."""
         started = time.perf_counter()
         with start_span("finops.request", self._root_attributes(action, context)) as span:
             if content_enabled() and isinstance(value, dict):
@@ -327,7 +368,9 @@ class AgentService:
                     "versions": self._deps.versions(),
                 }
             )
-            self._finish_span(span, response, action, started)
+            self._finish_span(
+                span, response, action, started, self._guard, context.identity.user_id, counted
+            )
         return response
 
     def task(self, access_token: str, request_id: str) -> dict[str, Any]:
