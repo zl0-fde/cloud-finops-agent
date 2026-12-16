@@ -252,3 +252,45 @@ test("server-sent events split across chunks are read whole", async () => {
     ["result", { ok: true }],
   ]);
 });
+
+test("an admin sees the review queue and grades an answer", async () => {
+  const { api, calls } = fakeApi({
+    ...BASE,
+    "GET /v1/admin/reviews?status=pending": () =>
+      json([
+        {
+          request_id: "req-9",
+          user_id: "ravi.kumar",
+          reason: "high_risk",
+          selected_on: "2026-12-15",
+          status: "pending",
+          question: "How can we save money on PRJ-0104?",
+          answer: "Line one.\nLine two.",
+          intent: "optimization",
+          proposals: [{ proposal_id: "PRO-9", status: "submitted", ticket_key: "OPS-3" }],
+        },
+      ]),
+    "POST /v1/admin/reviews/req-9": () => json({ request_id: "req-9", verdict: "incorrect" }),
+  });
+  render(<App api={api} />);
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Quality review" }));
+  expect(await screen.findByText("How can we save money on PRJ-0104?")).toBeInTheDocument();
+  expect(screen.getByText(/PRO-9 \(submitted, OPS-3\)/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText(/Note/), "wrong approver");
+  await user.click(screen.getByRole("button", { name: "Incorrect" }));
+  expect(await screen.findByText("Nothing waiting for review.")).toBeInTheDocument();
+  const sent = calls.find((call) => call.route === "POST /v1/admin/reviews/req-9")!;
+  expect(sent.body).toEqual({ verdict: "incorrect", note: "wrong approver" });
+});
+
+test("a user who is not an admin is not offered the review queue", async () => {
+  const { api } = fakeApi({
+    ...BASE,
+    "GET /v1/admin/reviews?status=pending": () => json({ detail: "Admins only." }, 403),
+  });
+  render(<App api={api} />);
+  await signIn();
+  await screen.findByText(/What the agent remembers/);
+  expect(screen.queryByRole("button", { name: "Quality review" })).toBeNull();
+});

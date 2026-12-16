@@ -39,3 +39,6 @@ crash.*.log
 
 # Downloaded FinOps references and hypothetical internal SOPs stay local.
 /finops documents/
+
+# Local database backups.
+/backups/

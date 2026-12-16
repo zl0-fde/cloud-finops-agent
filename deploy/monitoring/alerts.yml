@@ -1,0 +1,62 @@
+# The online targets of docs/PROJECT_SPEC.md section 12, as Prometheus alerts.
+# Checked in CI with: promtool check rules / promtool test rules.
+groups:
+  - name: finops-agent
+    rules:
+      - alert: FinopsApiDown
+        expr: up{job="finops-api"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations:
+          summary: The FinOps Agent API is not answering /metrics.
+
+      - alert: FinopsToolFailureRateHigh
+        # Failures are timeouts, unavailable services and errors; refusals for lack of
+        # access and bad requests from the model are not counted (see metrics.py).
+        expr: |
+          sum(rate(finops_tool_calls_total{outcome="failed"}[5m]))
+            / sum(rate(finops_tool_calls_total[5m])) > 0.05
+          and sum(rate(finops_tool_calls_total[5m])) > 0
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: More than 5% of tool calls failed over the last 5 minutes.
+
+      - alert: FinopsSimpleQuestionsSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(finops_request_seconds_bucket{kind="simple"}[15m]))) > 10
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: P95 latency of simple questions is above 10 seconds.
+
+      - alert: FinopsMultiStepQuestionsSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(finops_request_seconds_bucket{kind="multi_step"}[15m]))) > 30
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: P95 latency of multi-step questions is above 30 seconds.
+
+      - alert: FinopsModelRepliesFailing
+        # Replies that do not pass their schema (or calls that fail) above 10%.
+        expr: |
+          sum(rate(finops_model_calls_total{ok="false"}[10m]))
+            / sum(rate(finops_model_calls_total[10m])) > 0.10
+          and sum(rate(finops_model_calls_total[10m])) > 0
+        for: 10m
+        labels: {severity: ticket}
+        annotations:
+          summary: More than 10% of model replies failed their schema over 10 minutes.
+
+      - alert: FinopsTasksFailing
+        expr: |
+          sum(rate(finops_requests_total{status="failed"}[30m]))
+            / sum(rate(finops_requests_total[30m])) > 0.05
+          and sum(rate(finops_requests_total[30m])) > 0
+        for: 30m
+        labels: {severity: ticket}
+        annotations:
+          summary: More than 5% of requests ended as failed (the task completion target is 95%).

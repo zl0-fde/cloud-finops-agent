@@ -106,6 +106,20 @@ proposals = Table(
     Column("updated_at", String(40), nullable=False),
 )
 
+# Answers a person checks after the fact (finops_agent/evals/sampling.py).
+quality_reviews = Table(
+    "quality_reviews",
+    metadata,
+    Column("request_id", String(64), primary_key=True),
+    Column("user_id", String(128), nullable=False),
+    Column("reason", String(16), nullable=False),  # sample | high_risk
+    Column("selected_on", String(10), nullable=False),
+    Column("status", String(16), nullable=False, index=True),  # pending | correct | incorrect
+    Column("reviewer", String(128)),
+    Column("note", Text),
+    Column("reviewed_at", String(40)),
+)
+
 # Model use per user per day (UTC), for the daily token budget. Counts only.
 user_daily_usage = Table(
     "user_daily_usage",
@@ -672,3 +686,66 @@ class Store:
         if row is None:
             return {"requests": 0, "input_tokens": 0, "output_tokens": 0}
         return {key: int(row[key]) for key in ("requests", "input_tokens", "output_tokens")}
+
+    # ---------------------------------------------------------- quality review
+
+    def tasks_between(self, since: str, until: str) -> list[dict[str, Any]]:
+        """Finished tasks created in ``[since, until)``: ids, status and intent only."""
+        query = (
+            select(tasks.c.request_id, tasks.c.user_id, tasks.c.status, tasks.c.intent)
+            .where(tasks.c.created_at >= since, tasks.c.created_at < until)
+            .order_by(tasks.c.created_at)
+        )
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(query).mappings()]
+
+    def proposals_between(self, since: str, until: str) -> list[dict[str, Any]]:
+        query = select(proposals.c.proposal_id).where(
+            proposals.c.created_at >= since, proposals.c.created_at < until
+        )
+        with self.engine.connect() as connection:
+            ids = connection.execute(query).scalars().all()
+        return [proposal for proposal in map(self.get_proposal, ids) if proposal]
+
+    def queue_review(self, request_id: str, user_id: str, reason: str, day: str) -> bool:
+        """Put an answer in the review queue once. Returns False if it is already there."""
+        from sqlalchemy.exc import IntegrityError
+
+        try:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    quality_reviews.insert().values(
+                        request_id=request_id,
+                        user_id=user_id,
+                        reason=reason,
+                        selected_on=day,
+                        status="pending",
+                    )  # fmt: skip
+                )
+        except IntegrityError:
+            return False
+        return True
+
+    def reviews(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        query = select(quality_reviews).order_by(
+            quality_reviews.c.selected_on.desc(), quality_reviews.c.request_id
+        )
+        if status:
+            query = query.where(quality_reviews.c.status == status)
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(query.limit(limit)).mappings()]
+
+    def decide_review(self, request_id: str, *, correct: bool, reviewer: str, note: str) -> None:
+        with self.engine.begin() as connection:
+            result = connection.execute(
+                quality_reviews.update()
+                .where(quality_reviews.c.request_id == request_id)
+                .values(
+                    status="correct" if correct else "incorrect",
+                    reviewer=reviewer,
+                    note=note or None,
+                    reviewed_at=_now(),
+                )
+            )
+        if not result.rowcount:
+            raise KeyError(request_id)

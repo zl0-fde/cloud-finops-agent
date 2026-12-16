@@ -29,11 +29,30 @@ The personal edition runs on one small server with Docker Compose: the API
 4. Check from another machine: `https://<your domain>` asks for the password, and
    `https://<your domain>/healthz` answers `{"status":"ok"}` without one.
 
-5. The daily memory summary, in the server's crontab:
+5. The daily jobs, in the server's crontab: the memory summary, the quality
+   sample for reviewers, and the database backup.
 
    ```cron
    15 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm memory-summary
+   30 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm backup
+   45 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm quality-sample
    ```
+
+6. Monitoring: `docker compose --profile monitoring up -d` starts Prometheus with
+   the alerts of the spec (tool failures above 5 % in 5 minutes, P95 latency of
+   simple and multi-step questions, failing model replies, failing requests).
+   Open it through an SSH tunnel (`ssh -L 9090:127.0.0.1:9090 server`); it is not
+   published. To be paged, add an Alertmanager with your receiver.
+
+## Backups and restore
+
+`backup` writes `backups/finops-<time>.dump` (custom format, checked with
+`pg_restore --list` before it counts) and keeps 14 days. Copy that folder off the
+server. To restore into the running database:
+
+```bash
+docker compose run --rm backup pg_restore --clean --if-exists --no-owner -d "postgresql://finops:<password>@postgres:5432/finops" /backups/<file>
+```
 
 ## What survives what
 
@@ -51,6 +70,6 @@ redirect URI of a public client with PKCE. The Caddy password can then go.
 
 ## Not done for you
 
-- Backups of the `pgdata` volume (`pg_dump` from cron is enough for a demo).
-- Alerts. Phoenix (`--profile observability`) shows traces, latency and tokens,
-  but nothing pages anyone.
+- Copying backups off the server.
+- Paging: Prometheus evaluates the alerts; routing them to a phone or chat
+  needs an Alertmanager configured with your receiver.

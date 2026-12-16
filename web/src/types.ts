@@ -150,3 +150,15 @@ export interface ProposalEdit {
   scope?: string;
   assumptions?: string[];
 }
+
+export interface QualityReview {
+  request_id: string;
+  user_id: string;
+  reason: "sample" | "high_risk";
+  selected_on: string;
+  status: "pending" | "correct" | "incorrect";
+  question: string | null;
+  answer: string | null;
+  intent: string | null;
+  proposals: { proposal_id: string; status: string; ticket_key: string | null }[];
+}

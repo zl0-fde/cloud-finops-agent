@@ -40,6 +40,7 @@ from finops_agent.runtime.guard import LimitExceeded
 from finops_agent.runtime.service import (
     AgentService,
     MemoryUnavailable,
+    NotAdmin,
     NothingToResume,
     PreferenceRejected,
     TaskNotFound,
@@ -79,6 +80,13 @@ class PreferencesBody(BaseModel):
 
     default_project_id: str | None = Field(default=None, max_length=64)
     default_cost_basis: CostBasis | None = None
+
+
+class GradeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    verdict: str = Field(pattern=r"^(correct|incorrect)$")
+    note: str = Field(default="", max_length=2000)
 
 
 class DemoLoginBody(BaseModel):
@@ -210,6 +218,10 @@ def create_app(
             headers={"Retry-After": str(exc.retry_after)},
         )
 
+    @app.exception_handler(NotAdmin)
+    def not_admin(_: Request, exc: NotAdmin) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": "Admins only."})
+
     @app.exception_handler(NotAuthorized)
     def not_authorized(_: Request, exc: NotAuthorized) -> JSONResponse:
         return JSONResponse(status_code=403, content={"detail": f"No access: {exc}."})
@@ -293,6 +305,21 @@ def create_app(
     @app.delete("/v1/memory")
     def forget(token: Token, agent: Agent) -> dict[str, Any]:
         return agent.forget(token)
+
+    # ------------------------------------------------------- quality review
+    # Admins grade the daily sample and every high-risk proposal
+    # (python -m finops_agent.evals.sampling fills the queue).
+
+    @app.get("/v1/admin/reviews")
+    def reviews(token: Token, agent: Agent, status: str = "pending") -> list[dict[str, Any]]:
+        if status not in ("pending", "correct", "incorrect", "all"):
+            raise HTTPException(status_code=422, detail="Unknown status.")
+        return agent.reviews(token, None if status == "all" else status)
+
+    @app.post("/v1/admin/reviews/{request_id}")
+    def grade(request_id: str, body: GradeBody, token: Token, agent: Agent) -> dict[str, str]:
+        agent.grade(token, request_id, body.verdict == "correct", body.note)
+        return {"request_id": request_id, "verdict": body.verdict}
 
     if demo_login:
         users = {user.user_id: user for user in DEMO_USERS}

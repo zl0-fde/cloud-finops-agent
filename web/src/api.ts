@@ -8,6 +8,7 @@ import type {
   DemoUser,
   Memory,
   ProposalEdit,
+  QualityReview,
   Session,
 } from "./types";
 
@@ -155,6 +156,25 @@ export class Api {
         method: "POST",
         headers: this.headers(token, true),
         body: JSON.stringify({ action, proposal_ids: proposalIds, edits }),
+      }),
+    );
+  }
+
+  /** The quality review queue; ApiError 403 for anyone but an admin. */
+  async reviews(token: string, status = "pending"): Promise<QualityReview[]> {
+    return check<QualityReview[]>(
+      await this.fetcher(`${this.base}/v1/admin/reviews?status=${encodeURIComponent(status)}`, {
+        headers: this.headers(token),
+      }),
+    );
+  }
+
+  async grade(token: string, requestId: string, verdict: "correct" | "incorrect", note: string) {
+    return check<{ request_id: string; verdict: string }>(
+      await this.fetcher(`${this.base}/v1/admin/reviews/${encodeURIComponent(requestId)}`, {
+        method: "POST",
+        headers: this.headers(token, true),
+        body: JSON.stringify({ verdict, note }),
       }),
     );
   }

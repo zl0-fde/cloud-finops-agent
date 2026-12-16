@@ -45,6 +45,10 @@ class TaskNotFound(Exception):
     pass
 
 
+class NotAdmin(Exception):
+    """The caller is signed in but is not an admin."""
+
+
 class MemoryUnavailable(Exception):
     """This deployment runs without a memory store."""
 
@@ -453,6 +457,58 @@ class AgentService:
             f"req-{uuid.uuid4().hex[:12]}", identity.user_id, "user", "memory_deleted", {}
         )
         return memory.view(identity.user_id)
+
+    # ---------------------------------------------------------- quality review
+
+    def _admin(self, access_token: str) -> VerifiedIdentity:
+        identity = self._verifier.verify(access_token)
+        try:
+            role = self._deps.directory.principal_for(identity).role
+        except NotAuthorized:
+            role = None
+        if role != "admin":
+            raise NotAdmin()
+        return identity
+
+    def reviews(self, access_token: str, status: str | None = "pending") -> list[dict[str, Any]]:
+        """Answers in the quality review queue, with what a reviewer needs to grade them."""
+        self._admin(access_token)
+        store = self._deps.store
+        items = []
+        for review in store.reviews(status):
+            task = store.get_task(review["request_id"]) or {}
+            items.append(
+                {
+                    **review,
+                    "question": task.get("question"),
+                    "answer": task.get("answer"),
+                    "intent": task.get("intent"),
+                    "task_status": task.get("status"),
+                    "versions": task.get("versions"),
+                    "proposals": [
+                        {key: proposal[key] for key in ("proposal_id", "status", "ticket_key")}
+                        | {"draft": proposal["draft"]}
+                        for proposal in store.proposals_for(review["request_id"])
+                    ],
+                }
+            )
+        return items
+
+    def grade(self, access_token: str, request_id: str, correct: bool, note: str = "") -> None:
+        identity = self._admin(access_token)
+        try:
+            self._deps.store.decide_review(
+                request_id, correct=correct, reviewer=identity.user_id, note=note
+            )
+        except KeyError:
+            raise TaskNotFound(request_id) from None
+        self._deps.store.audit(
+            request_id,
+            identity.user_id,
+            "reviewer",
+            "quality_review",
+            {"verdict": "correct" if correct else "incorrect"},
+        )
 
     def _may_read(self, identity: VerifiedIdentity, owner: str) -> bool:
         if identity.user_id == owner:

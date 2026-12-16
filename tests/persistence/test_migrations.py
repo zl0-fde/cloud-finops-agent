@@ -25,7 +25,7 @@ def differences(engine):
 def test_a_new_database_is_built_by_the_migrations_and_matches_the_tables(tmp_path):
     engine = create_store_engine(tmp_path / "new.db")
     Store(engine)
-    assert migrate.current(engine) == migrate.head() == "0002"
+    assert migrate.current(engine) == migrate.head()
     assert differences(engine) == []
 
 
@@ -44,7 +44,7 @@ def test_a_database_from_before_migrations_is_recognised_and_upgraded(tmp_path):
         connection.execute(text("INSERT INTO tasks VALUES ('r', 't', 'u', 's', NULL, 'q', "
                                 "NULL, '{}', 'c', 'u')"))  # fmt: skip
     Store(engine)
-    assert migrate.current(engine) == "0002"
+    assert migrate.current(engine) == migrate.head()
     assert "project_id" in {c["name"] for c in inspect(engine).get_columns("tasks")}
     assert Store(engine).get_task("r")["question"] == "q"  # the data is kept
 
@@ -59,7 +59,7 @@ def test_upgrading_twice_and_the_check_command(tmp_path, monkeypatch, capsys):
     assert migrate.main([]) == 0
     assert migrate.main([]) == 0  # nothing left to do
     assert migrate.main(["--check"]) == 0
-    assert "database at 0002" in capsys.readouterr().out
+    assert f"database at {migrate.head()}" in capsys.readouterr().out
 
 
 def test_the_downgrade_of_this_release_works(tmp_path):
@@ -69,7 +69,7 @@ def test_the_downgrade_of_this_release_works(tmp_path):
     Store(engine)
     with engine.begin() as connection:
         command.downgrade(migrate._config(connection), "0001")
-    assert "chart_reviews" not in inspect(engine).get_table_names()
+    assert {"chart_reviews", "quality_reviews"}.isdisjoint(inspect(engine).get_table_names())
     migrate.upgrade(engine)
     assert differences(engine) == []
 
@@ -88,7 +88,7 @@ def test_migrations_on_postgres_match_the_tables_too():
         engine = create_store_engine(f"{url}?options=-csearch_path%3D{schema}")
         Store(engine)
         Store(engine)  # a second worker starting: the advisory lock serialises them
-        assert migrate.current(engine) == "0002" and differences(engine) == []
+        assert migrate.current(engine) == migrate.head() and differences(engine) == []
         engine.dispose()
     finally:
         with psycopg.connect(url, autocommit=True) as connection:

@@ -3,6 +3,7 @@ import { type Api, ApiError } from "./api";
 import { MemoryPanel } from "./components/MemoryPanel";
 import { type ChatMessage, Message } from "./components/Message";
 import { ReviewPanel } from "./components/ReviewPanel";
+import { ReviewQueue } from "./components/ReviewQueue";
 import { SignIn } from "./components/SignIn";
 import { EXAMPLES, STEP_LABELS } from "./steps";
 import type { AgentResponse, ProposalEdit, Session } from "./types";
@@ -29,11 +30,24 @@ export function App({ api }: { api: Api }) {
   const [step, setStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [turns, setTurns] = useState(0);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [view, setView] = useState<"chat" | "reviews">("chat");
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [messages, pending]);
+
+  // The review queue is offered only if the API lets this user read it.
+  useEffect(() => {
+    setIsAdmin(false);
+    setView("chat");
+    if (!session) return;
+    api
+      .reviews(session.access_token)
+      .then(() => setIsAdmin(true))
+      .catch(() => setIsAdmin(false));
+  }, [api, session]);
 
   function signedIn(next: Session) {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
@@ -127,6 +141,11 @@ export function App({ api }: { api: Api }) {
             <div className="actions">
               <button onClick={newConversation}>New conversation</button>
               <button onClick={signOut}>Sign out</button>
+              {isAdmin && (
+                <button onClick={() => setView(view === "chat" ? "reviews" : "chat")}>
+                  {view === "chat" ? "Quality review" : "Back to questions"}
+                </button>
+              )}
             </div>
             <MemoryPanel api={api} token={session.access_token} refreshKey={turns} />
           </>
@@ -144,7 +163,8 @@ export function App({ api }: { api: Api }) {
             </p>
           </>
         )}
-        {session && (
+        {session && view === "reviews" && <ReviewQueue api={api} token={session.access_token} />}
+        {session && view === "chat" && (
           <>
             <div className="messages" aria-live="polite">
               {messages.map((message, index) => (

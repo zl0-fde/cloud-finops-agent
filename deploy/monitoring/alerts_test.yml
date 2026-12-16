@@ -1,0 +1,60 @@
+# promtool test rules deploy/monitoring/alerts_test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - name: tool failures above 5% page; refusals do not
+    interval: 1m
+    input_series:
+      - series: 'finops_tool_calls_total{tool="query_cost",outcome="result"}'
+        values: '0+90x20'
+      - series: 'finops_tool_calls_total{tool="query_cost",outcome="failed"}'
+        values: '0+10x20'
+      - series: 'finops_tool_calls_total{tool="search_documents",outcome="denied"}'
+        values: '0+50x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: FinopsToolFailureRateHigh
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations:
+              summary: More than 5% of tool calls failed over the last 5 minutes.
+  - name: a few failures among many calls stay quiet
+    interval: 1m
+    input_series:
+      - series: 'finops_tool_calls_total{tool="query_cost",outcome="result"}'
+        values: '0+99x20'
+      - series: 'finops_tool_calls_total{tool="query_cost",outcome="failed"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FinopsToolFailureRateHigh
+        exp_alerts: []
+  - name: slow simple questions
+    interval: 1m
+    input_series:
+      - series: 'finops_request_seconds_bucket{kind="simple",le="10"}'
+        values: '0+1x40'
+      - series: 'finops_request_seconds_bucket{kind="simple",le="15"}'
+        values: '0+10x40'
+      - series: 'finops_request_seconds_bucket{kind="simple",le="+Inf"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: FinopsSimpleQuestionsSlow
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations:
+              summary: P95 latency of simple questions is above 10 seconds.
+  - name: API down
+    interval: 1m
+    input_series:
+      - series: 'up{job="finops-api"}'
+        values: '1 1 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FinopsApiDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: finops-api}
+            exp_annotations:
+              summary: The FinOps Agent API is not answering /metrics.
