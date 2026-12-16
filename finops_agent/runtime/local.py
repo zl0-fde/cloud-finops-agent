@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 from finops_agent.agents.prompts import PROMPT_VERSION
 from finops_agent.agents.reasoner import ModelRouter, Reasoner
@@ -58,9 +59,41 @@ class LocalRuntime:
     clock: Clock
     _executor: DuckDBExecutor
     _persistence: Persistence
+    gold_path: Path | None = None
 
     def token_for(self, user: DemoUser, **options: object) -> str:
         return self.issuer.issue(user.user_id, user.groups, **options)
+
+    def ready(self) -> dict[str, bool]:
+        """Whether each dependency answers now. Used by /readyz; never raises."""
+        checks: dict[str, Any] = {
+            "database": lambda: self.store.engine.connect().close(),
+            "checkpoints": lambda: self._persistence.checkpointer.get_tuple(
+                {"configurable": {"thread_id": "readiness-check", "checkpoint_ns": ""}}
+            ),
+            "memory": lambda: self._persistence.memory.get(("readiness",), "check"),
+            "cost_data": lambda: self._executor_ready(),
+            "document_index": lambda: self._index_ready(),
+        }
+        results: dict[str, bool] = {}
+        for name, check in checks.items():
+            try:
+                outcome = check()
+                results[name] = outcome is not False
+            except Exception:
+                results[name] = False
+        return results
+
+    def _executor_ready(self) -> bool:
+        if self.gold_path is None:
+            return True
+        from finops_agent.synthetic.gold import gold_version
+
+        found = gold_version(self.gold_path)
+        return found not in (None, "unreadable")
+
+    def _index_ready(self) -> bool:
+        return bool(self.knowledge.service.index_version)
 
     def close(self) -> None:
         self.gateway.close()
@@ -170,4 +203,5 @@ def build_local_runtime(
         clock=clock,
         _executor=executor,
         _persistence=persistence,
+        gold_path=Path(gold_path),
     )

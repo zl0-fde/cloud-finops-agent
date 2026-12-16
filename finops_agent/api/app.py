@@ -16,13 +16,17 @@ layer of authentication (see ``deploy/``).
 from __future__ import annotations
 
 import json
+import logging
+import re
+import time
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from finops_agent.contracts.proposal import ProposalEdit
@@ -30,6 +34,8 @@ from finops_agent.contracts.query import CostBasis
 from finops_agent.identity.directory import NotAuthorized
 from finops_agent.identity.seed import DEMO_USERS
 from finops_agent.identity.tokens import InvalidToken
+from finops_agent.observability.logs import http_request_id, log_event
+from finops_agent.observability.metrics import CONTENT_TYPE, metrics
 from finops_agent.runtime.service import (
     AgentService,
     MemoryUnavailable,
@@ -39,6 +45,9 @@ from finops_agent.runtime.service import (
 )
 
 _THREAD_ID = r"^[A-Za-z0-9_-]{1,64}$"
+_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+MAX_BODY_BYTES = 64 * 1024
+_access_log = logging.getLogger("finops_agent.http")
 
 
 class AskBody(BaseModel):
@@ -128,6 +137,42 @@ def create_app(
 
     app = FastAPI(title="FinOps Agent", version="2", lifespan=lifespan)
 
+    @app.middleware("http")
+    async def request_context(request: Request, call_next: Any) -> Any:
+        """X-Request-ID in and out, a size limit on bodies, one access log line."""
+        incoming = request.headers.get("x-request-id", "")
+        request_id = incoming if _REQUEST_ID.match(incoming) else uuid.uuid4().hex
+        token = http_request_id.set(request_id)
+        started = time.perf_counter()
+        status = 500
+        try:
+            length = request.headers.get("content-length")
+            if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+                response: Any = JSONResponse(
+                    status_code=413, content={"detail": "The request body is too large."}
+                )
+            else:
+                response = await call_next(request)
+            status = response.status_code
+            response.headers["X-Request-ID"] = request_id
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault("Referrer-Policy", "no-referrer")
+            return response
+        finally:
+            route = request.scope.get("route")
+            if request.url.path not in ("/healthz", "/readyz", "/metrics"):
+                log_event(
+                    _access_log,
+                    "http request",
+                    method=request.method,
+                    # The route template, not the path: no ids from the URL in the log.
+                    path=getattr(route, "path", "static" if status < 400 else "unmatched"),
+                    status=status,
+                    elapsed_ms=int((time.perf_counter() - started) * 1000),
+                )
+            http_request_id.reset(token)
+
     @app.exception_handler(InvalidToken)
     def invalid_token(_: Request, exc: InvalidToken) -> JSONResponse:
         return JSONResponse(
@@ -163,6 +208,21 @@ def create_app(
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/readyz")
+    def readyz(request: Request) -> JSONResponse:
+        """Whether every dependency answers: database, checkpoints, memory, data, index."""
+        checker = getattr(request.app.state.runtime, "ready", None)
+        checks = checker() if checker else {}
+        ready = all(checks.values())
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={"status": "ready" if ready else "not_ready", "checks": checks},
+        )
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics_endpoint() -> Response:
+        return Response(metrics().exposition(), media_type=CONTENT_TYPE)
 
     sign_in = auth_config or {"mode": "demo" if demo_login else "none"}
 

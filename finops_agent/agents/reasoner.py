@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal, Protocol, TypeVar
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from finops_agent.contracts.query import CostBasis
+from finops_agent.observability.metrics import record_model_call
 from finops_agent.observability.tracing import set_attributes, start_span
 
 T = TypeVar("T", bound=BaseModel)
@@ -278,6 +279,7 @@ def structured_call(
                 },
             )
         records.append(record)
+        record_model_call(record)
         if parsed is not None:
             return parsed, records
         if unreadable and fallback_node is None and "output_error" not in call_payload:

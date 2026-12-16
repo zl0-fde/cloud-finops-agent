@@ -221,8 +221,20 @@ def create_served_app(env: Mapping[str, str] | None = None) -> FastAPI:
 def main() -> None:
     import uvicorn
 
+    from finops_agent.observability.logs import configure_logging
+
+    configure_logging()
     settings = ServeSettings.from_env()
-    uvicorn.run(create_served_app(), host=settings.host, port=settings.port, log_level="info")
+    uvicorn.run(
+        create_served_app(),
+        host=settings.host,
+        port=settings.port,
+        log_config=None,
+        # Behind Caddy or a load balancer: trust its forwarded headers only from
+        # the addresses in FORWARDED_ALLOW_IPS (uvicorn's own setting).
+        proxy_headers=True,
+        timeout_graceful_shutdown=30,
+    )
 
 
 if __name__ == "__main__":

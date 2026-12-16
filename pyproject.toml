@@ -22,6 +22,7 @@ dependencies = [
   "numpy>=1.26",
   "lxml>=5.0",
   "opentelemetry-sdk>=1.30",
+  "prometheus-client>=0.20",
   # Document parsers for the ingestion pipeline (PDF, Word, Excel). They are
   # imported only when documents are parsed; serving the prebuilt index needs none.
   "pypdf>=5.0",

@@ -17,6 +17,9 @@
 		-Server
 	}
 
+	# Metrics are for the monitoring network only, never the internet.
+	respond /metrics 404
+
 	# Streamed answers (server-sent events) must not be buffered.
 	reverse_proxy api:8000 {
 		flush_interval -1

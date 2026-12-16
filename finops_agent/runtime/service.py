@@ -7,6 +7,8 @@ check authorization again when a paused thread resumes.
 
 from __future__ import annotations
 
+import logging
+import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -20,6 +22,8 @@ from finops_agent.graph.workflow import build_graph
 from finops_agent.identity.directory import NotAuthorized
 from finops_agent.identity.tokens import JwtVerifier, VerifiedIdentity
 from finops_agent.memory.user_memory import Preferences, UserMemory
+from finops_agent.observability.logs import log_event
+from finops_agent.observability.metrics import metrics
 from finops_agent.observability.tracing import (
     content_enabled,
     current_trace_id,
@@ -28,6 +32,8 @@ from finops_agent.observability.tracing import (
 )
 from finops_agent.observability.usage import usage_summary
 from finops_agent.tools.gateway import Caller, ToolCall
+
+_log = logging.getLogger("finops_agent.requests")
 
 
 class NothingToResume(Exception):
@@ -131,6 +137,7 @@ class AgentService:
                 "redactions": [f"input_{kind}" for kind in redacted.kinds],
             }
         }
+        started = time.perf_counter()
         with start_span("finops.request", self._root_attributes("ask_stream", context)) as span:
             if content_enabled():
                 span.set_attribute("input.value", redacted.text)
@@ -147,7 +154,7 @@ class AgentService:
             if interrupts:
                 state["__interrupt__"] = interrupts
             response = self._response(state, request_id, thread_id)
-            self._finish_span(span, response)
+            self._finish_span(span, response, "ask_stream", started)
         yield "result", response
 
     def reply(self, access_token: str, thread_id: str, text: str) -> AgentResponse:
@@ -265,7 +272,27 @@ class AgentService:
         }
 
     @staticmethod
-    def _finish_span(span: Any, response: AgentResponse) -> None:
+    def _finish_span(
+        span: Any, response: AgentResponse, action: str = "ask", started: float | None = None
+    ) -> None:
+        seconds = time.perf_counter() - started if started is not None else 0.0
+        metrics().record_request(action, response.status, response.intent, seconds)
+        log_event(
+            _log,
+            "request finished",
+            request_id=response.request_id,
+            thread_id=response.thread_id,
+            trace_id=response.trace_id or current_trace_id(),
+            action=action,
+            status=response.status,
+            outcome=response.outcome,
+            intent=response.intent,
+            elapsed_ms=int(seconds * 1000),
+            model_calls=response.usage.get("model_calls", 0),
+            tool_calls=response.usage.get("tool_calls", 0),
+            input_tokens=response.usage.get("input_tokens", 0),
+            output_tokens=response.usage.get("output_tokens", 0),
+        )
         set_attributes(
             span,
             {
@@ -287,6 +314,7 @@ class AgentService:
     def _invoke(
         self, action: str, value: Any, config: dict[str, Any], context: RunContext
     ) -> AgentResponse:
+        started = time.perf_counter()
         with start_span("finops.request", self._root_attributes(action, context)) as span:
             if content_enabled() and isinstance(value, dict):
                 span.set_attribute("input.value", value["request"]["question"])
@@ -299,7 +327,7 @@ class AgentService:
                     "versions": self._deps.versions(),
                 }
             )
-            self._finish_span(span, response)
+            self._finish_span(span, response, action, started)
         return response
 
     def task(self, access_token: str, request_id: str) -> dict[str, Any]:
