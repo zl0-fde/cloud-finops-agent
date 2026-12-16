@@ -27,6 +27,8 @@ ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
+# The base image's pip and setuptools can carry known vulnerabilities.
+RUN pip install --upgrade pip "setuptools>=84.1"
 # Dependencies first, so a code change does not reinstall them.
 COPY pyproject.toml README.md ./
 RUN mkdir finops_agent && touch finops_agent/__init__.py \
@@ -45,6 +47,9 @@ ENV PATH="/opt/venv/bin:$PATH" \
     FINOPS_GOLD_PATH=/app/gold/small.duckdb \
     FINOPS_STORE_URL=/data/finops.db \
     FINOPS_WEB_DIR=/app/web
+# The app runs from /opt/venv; the base image's own installers are not needed at
+# run time, and an installer left in an image is a known-vulnerability finding.
+RUN python -m pip uninstall --yes --quiet pip setuptools wheel 2>/dev/null || true
 RUN useradd --create-home --uid 10001 finops \
     && mkdir -p /data /app \
     && chown finops:finops /data /app
