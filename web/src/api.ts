@@ -1,6 +1,7 @@
 // The API client. The UI holds no permissions: every call carries the user's
 // bearer token and the API decides what that user may see.
 
+import type { AuthConfig } from "./oidc";
 import type {
   AgentResponse,
   CostBasis,
@@ -84,6 +85,11 @@ export class Api {
     } catch {
       return false;
     }
+  }
+
+  /** How users sign in on this API: demo users, an identity provider, or neither. */
+  async authConfig(): Promise<AuthConfig> {
+    return check<AuthConfig>(await this.fetcher(`${this.base}/v1/auth/config`));
   }
 
   /** The preset demo users; empty when demo sign-in is switched off on the API. */

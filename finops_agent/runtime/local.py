@@ -24,7 +24,7 @@ from finops_agent.clock import Clock, fixed_clock, system_clock
 from finops_agent.graph.state import Dependencies, Limits
 from finops_agent.identity.directory import CallerAuthenticator, PermissionDirectory
 from finops_agent.identity.seed import DemoUser, seed_access
-from finops_agent.identity.tokens import LocalIssuer
+from finops_agent.identity.tokens import JwtVerifier, LocalIssuer
 from finops_agent.memory.user_memory import UserMemory
 from finops_agent.observability.tracing import setup_local_tracing
 from finops_agent.persistence.backends import Persistence, open_persistence
@@ -86,6 +86,8 @@ def build_local_runtime(
     documents: list[SourceDocument] | None = None,
     public_docs: Path | None = None,
     models: dict[str, Reasoner] | None = None,
+    verifier: JwtVerifier | None = None,
+    signing_key_path: str | Path | None = None,
 ) -> LocalRuntime:
     """Build and start the local stack. ``as_of`` fixes "today" for demos and tests.
 
@@ -106,9 +108,10 @@ def build_local_runtime(
     )
     store = persistence.store
     seed_access(store)
-    issuer = LocalIssuer()
+    issuer = LocalIssuer(key_path=signing_key_path)
+    verifier = verifier or issuer.verifier()
     directory = PermissionDirectory(store)
-    authenticator = CallerAuthenticator(issuer.verifier(), directory)
+    authenticator = CallerAuthenticator(verifier, directory)
 
     executor = DuckDBExecutor(gold_path)
     query_service = QueryService(executor)
@@ -152,9 +155,7 @@ def build_local_runtime(
             }
         ),
     )
-    service = AgentService(
-        deps, issuer.verifier(), persistence.checkpointer, store=persistence.memory
-    )
+    service = AgentService(deps, verifier, persistence.checkpointer, store=persistence.memory)
     return LocalRuntime(
         service=service,
         issuer=issuer,

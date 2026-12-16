@@ -43,8 +43,11 @@ The personal edition runs on one small server with Docker Compose: the API
 | `docker compose down` | Everything (the `pgdata` volume stays) |
 | `docker compose down --volumes` | Nothing |
 
-Sign-in tokens are signed by a key the API creates at start-up, so after a
-restart users sign in again; their threads and drafts are still there.
+Demo sign-in tokens are signed by a key kept on the `appdata` volume, so a
+restart does not sign anyone out. For real users, set `FINOPS_OIDC_ISSUER` and
+`FINOPS_OIDC_CLIENT_ID` (and `FINOPS_DEMO_LOGIN=0`) to sign in through your
+organisation's identity provider; register `https://<your domain>/` as the
+redirect URI of a public client with PKCE. The Caddy password can then go.
 
 ## Not done for you
 

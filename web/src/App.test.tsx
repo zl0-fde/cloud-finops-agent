@@ -89,6 +89,7 @@ function fakeApi(handlers: Record<string, (body: unknown) => Response>) {
 
 const BASE = {
   "GET /healthz": () => json({ status: "ok" }),
+  "GET /v1/auth/config": () => json({ mode: "demo" }),
   "GET /demo/users": () => json([{ user_id: "ravi.kumar", note: "Cloud engineer" }]),
   "POST /demo/login": () =>
     json({ access_token: "tok-1", user_id: "ravi.kumar", note: "Cloud engineer", expires_in: 60 }),

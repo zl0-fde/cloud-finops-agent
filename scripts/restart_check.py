@@ -34,20 +34,24 @@ def call(method: str, path: str, body: dict | None = None, token: str | None = N
 
 
 def token() -> str:
-    # The API's demo signing key lives in the process: a restart issues new tokens.
     return call("POST", "/demo/login", {"user_id": USER})["access_token"]
 
 
 def main(step: str) -> int:
     if step == "ask":
-        answer = call("POST", "/v1/questions", {"question": QUESTION}, token())
+        first = token()
+        answer = call("POST", "/v1/questions", {"question": QUESTION}, first)
         drafts = [p["proposal_id"] for p in answer["proposals"] if p["status"] == "draft"]
         assert answer["status"] == "waiting_for_review" and drafts, answer["status"]
         STATE.parent.mkdir(exist_ok=True)
-        STATE.write_text(json.dumps({"thread_id": answer["thread_id"], "drafts": drafts}))
+        STATE.write_text(
+            json.dumps({"thread_id": answer["thread_id"], "drafts": drafts, "token": first})
+        )
         print(f"Waiting for review: {drafts} in thread {answer['thread_id']}")
         return 0
     saved = json.loads(STATE.read_text())
+    # The token from before the restart still works: the signing key is on a volume.
+    call("GET", "/v1/memory", None, saved["token"])
     done = call(
         "POST",
         f"/v1/threads/{saved['thread_id']}/review",

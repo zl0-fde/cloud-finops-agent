@@ -109,7 +109,12 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
-def create_app(runtime_factory: Callable[[], Runtime], *, demo_login: bool = False) -> FastAPI:
+def create_app(
+    runtime_factory: Callable[[], Runtime],
+    *,
+    demo_login: bool = False,
+    auth_config: dict[str, str] | None = None,
+) -> FastAPI:
     """Build the app. ``runtime_factory`` is called once at start-up."""
 
     @asynccontextmanager
@@ -158,6 +163,13 @@ def create_app(runtime_factory: Callable[[], Runtime], *, demo_login: bool = Fal
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    sign_in = auth_config or {"mode": "demo" if demo_login else "none"}
+
+    @app.get("/v1/auth/config")
+    def auth() -> dict[str, str]:
+        """How the UI signs users in. Public, and holds no secret."""
+        return sign_in
 
     @app.get("/v1/versions")
     def versions(token: Token, agent: Agent) -> dict[str, Any]:

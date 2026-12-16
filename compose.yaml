@@ -67,6 +67,19 @@ services:
       # Password-less sign-in as a preset demo user. Keep it behind a password
       # when the stack is public (deploy/compose.public.yaml does that).
       FINOPS_DEMO_LOGIN: ${FINOPS_DEMO_LOGIN:-1}
+      # Demo mode: the token signing key, kept on a volume so a restart or a new
+      # image does not sign everybody out. Unused with an identity provider.
+      FINOPS_SIGNING_KEY_PATH: /data/keys/signing.pem
+      # Sign in through your organisation instead of demo users (then set
+      # FINOPS_DEMO_LOGIN=0). See finops_agent/api/serve.py.
+      FINOPS_OIDC_ISSUER: ${FINOPS_OIDC_ISSUER:-}
+      FINOPS_OIDC_CLIENT_ID: ${FINOPS_OIDC_CLIENT_ID:-}
+      FINOPS_OIDC_AUDIENCE: ${FINOPS_OIDC_AUDIENCE:-}
+      FINOPS_OIDC_JWKS_URL: ${FINOPS_OIDC_JWKS_URL:-}
+      FINOPS_JWT_USER_CLAIM: ${FINOPS_JWT_USER_CLAIM:-}
+      FINOPS_JWT_GROUPS_CLAIM: ${FINOPS_JWT_GROUPS_CLAIM:-}
+    volumes:
+      - appdata:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,4 +116,5 @@ services:
 
 volumes:
   pgdata:
+  appdata:
   phoenixdata:
