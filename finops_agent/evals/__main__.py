@@ -1,5 +1,6 @@
 """python -m finops_agent.evals [--gold PATH] [--output PATH] [--no-matrix] [--no-security]
 [--baseline PATH | --no-baseline] [--write-baseline PATH [--baseline-note TEXT]]
+[--plant-wrong-amount]
 
 By default the run is compared question by question with the committed baseline
 (``finops_agent/evals/baselines/scripted.json``): any question that passed there
@@ -34,6 +35,11 @@ def main() -> int:
     parser.add_argument("--no-baseline", action="store_true")
     parser.add_argument("--write-baseline", type=Path, default=None)
     parser.add_argument("--baseline-note", default="")
+    parser.add_argument(
+        "--plant-wrong-amount",
+        action="store_true",
+        help="put one wrong amount into one answer: the run must then fail (CI checks this)",
+    )
     options = parser.parse_args()
     found = gold_version(options.gold)
     if found != GOLD_MODEL_VERSION:
@@ -55,12 +61,18 @@ def main() -> int:
         matrix=not options.no_matrix,
         security=not options.no_security,
         baseline=baseline,
+        plant_wrong_amount=options.plant_wrong_amount,
     )
     options.output.parent.mkdir(parents=True, exist_ok=True)
     options.output.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     for line in summary_lines(report):
         print(line)
     print(f"Report: {options.output}")
+    if options.plant_wrong_amount:
+        print(f"Planted a wrong amount in: {report.get('planted_wrong_amount') or 'nothing'}")
+        if options.write_baseline:
+            print("Not writing a baseline from a run with a planted error.")
+            return 2
     if options.write_baseline:
         write_baseline(report, options.write_baseline, options.baseline_note)
         print(f"Baseline written: {options.write_baseline}")

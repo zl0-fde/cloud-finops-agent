@@ -1,0 +1,53 @@
+# Deploying to one cloud server
+
+The personal edition runs on one small server with Docker Compose: the API
+(which also serves the React UI), Postgres, and Caddy for HTTPS and a password.
+
+## What you need
+
+- A Linux server with 2 GB of memory (4 GB if you turn on the local embedding
+  and rerank models), Docker and the Compose plugin, ports 80 and 443 open.
+- A DNS name pointing at the server.
+- A Claude API key, with a monthly limit set in the Claude Console.
+
+## Steps
+
+1. Clone the repository on the server and create `.env` from
+   `deploy/public.env.example`. Fill in every value.
+2. Make the password hash and put it in `.env` (each `$` written as `$$`):
+
+   ```bash
+   docker run --rm caddy:2-alpine caddy hash-password --plaintext 'choose-a-password'
+   ```
+
+3. Start:
+
+   ```bash
+   docker compose -f compose.yaml -f deploy/compose.public.yaml up --build -d
+   ```
+
+4. Check from another machine: `https://<your domain>` asks for the password, and
+   `https://<your domain>/healthz` answers `{"status":"ok"}` without one.
+
+5. The daily memory summary, in the server's crontab:
+
+   ```cron
+   15 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm memory-summary
+   ```
+
+## What survives what
+
+| Event | Kept |
+|---|---|
+| `docker compose restart api`, a new image | Everything: drafts waiting for review, paused follow-ups and memory are in Postgres |
+| `docker compose down` | Everything (the `pgdata` volume stays) |
+| `docker compose down --volumes` | Nothing |
+
+Sign-in tokens are signed by a key the API creates at start-up, so after a
+restart users sign in again; their threads and drafts are still there.
+
+## Not done for you
+
+- Backups of the `pgdata` volume (`pg_dump` from cron is enough for a demo).
+- Alerts. Phoenix (`--profile observability`) shows traces, latency and tokens,
+  but nothing pages anyone.

@@ -1,0 +1,24 @@
+# HTTPS for FINOPS_DOMAIN, a password on every path, then the app.
+{$FINOPS_DOMAIN} {
+	encode zstd gzip
+
+	# Everything, including /demo/login and the UI, needs this password first.
+	# Only /healthz is open, for uptime checks; it reveals nothing.
+	@protected not path /healthz
+	basic_auth @protected {
+		{$FINOPS_BASIC_AUTH_USER} {$FINOPS_BASIC_AUTH_HASH}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Streamed answers (server-sent events) must not be buffered.
+	reverse_proxy api:8000 {
+		flush_interval -1
+	}
+}

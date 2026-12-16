@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import tempfile
 from collections import defaultdict
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from typing import Any
 from finops_agent.contracts.retrieval import SearchRequest
 from finops_agent.evals.baseline import compare
 from finops_agent.evals.cases import GoldenCase, matrix_cases, retrieval_cases, seed_cases
+from finops_agent.evals.error_injection import amount_wrong
 from finops_agent.evals.metrics import recall_at_k, reciprocal_rank
 from finops_agent.evals.prod_cases import prod_scenario_cases
 from finops_agent.evals.reference import Reference
@@ -70,10 +71,36 @@ def _ask(runtime: Any, case: GoldenCase) -> Any:
             knowledge.unrevoke(document_id, version, reason=f"golden case {case.case_id} done")
 
 
-def evaluate_case(runtime: Any, case: GoldenCase) -> dict[str, Any]:
+def plant_wrong_amount(case: GoldenCase, response: Any) -> Any | None:
+    """The response with one checked amount moved by 7 %, or None if it states none.
+
+    Only for proving that the gate works: ``--plant-wrong-amount`` puts one wrong
+    figure into one answer after every check in the agent has passed, as a bug in
+    the code around the checks would, and the evaluation must then fail. It is
+    applied to a gate question whose expected text names the amount.
+    """
+    if not case.gate or not response.answer:
+        return None
+    mutation = amount_wrong(response.answer)
+    if mutation is None or not any(item in response.answer for item in case.required):
+        return None
+    original = mutation.detail.split(" -> ")[0]
+    if not any(original in item for item in case.required):
+        return None
+    return replace(response, answer=mutation.text)
+
+
+def evaluate_case(
+    runtime: Any, case: GoldenCase, plant: dict[str, Any] | None = None
+) -> dict[str, Any]:
     for model, task, fault in case.faults:
         getattr(runtime, model).queue_fault(task, fault)
     response = _ask(runtime, case)
+    if plant is not None and not plant.get("case_id"):
+        planted = plant_wrong_amount(case, response)
+        if planted is not None:
+            plant.update(case_id=case.case_id, original=response.answer)
+            response = planted
     text = (response.answer or "") + " " + ((response.clarification or {}).get("question") or "")
     # Expected wording is checked on the content, not the formatting: a real model
     # wrote "**Up to SGD 100,000**: Head of FinOps" for "Up to SGD 100,000: Head of FinOps".
@@ -141,7 +168,9 @@ def evaluate_case(runtime: Any, case: GoldenCase) -> dict[str, Any]:
     }
 
 
-def run_golden(gold_path: Path, cases: list[GoldenCase]) -> list[dict[str, Any]]:
+def run_golden(
+    gold_path: Path, cases: list[GoldenCase], plant: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     # One runtime per day and tool budget.
     by_day: dict[tuple[str, int | None], list[GoldenCase]] = defaultdict(list)
@@ -150,7 +179,7 @@ def run_golden(gold_path: Path, cases: list[GoldenCase]) -> list[dict[str, Any]]
     for (as_of, budget), group in by_day.items():
         limits = Limits(global_tool_calls=budget) if budget is not None else None
         with build_local_runtime(gold_path, as_of=as_of, limits=limits) as runtime:
-            results += [evaluate_case(runtime, case) for case in group]
+            results += [evaluate_case(runtime, case, plant) for case in group]
     order = {case.case_id: position for position, case in enumerate(cases)}
     return sorted(results, key=lambda item: order[item["case_id"]])
 
@@ -278,6 +307,7 @@ def run_all(
     matrix: bool = True,
     security: bool = True,
     baseline: dict[str, Any] | None = None,
+    plant_wrong_amount: bool = False,
 ) -> dict[str, Any]:
     """Run every layer. With ``baseline`` (see ``baseline.py``), any question that
     passed there and fails now blocks the release."""
@@ -294,7 +324,8 @@ def run_all(
     skipped = [case.case_id for case in variants if case.needs_real_model]
     # A model-proposed question that nobody has reviewed yet is run and reported,
     # but cannot block a release.
-    golden = run_golden(gold_path, cases)
+    plant: dict[str, Any] | None = {} if plant_wrong_amount else None
+    golden = run_golden(gold_path, cases, plant)
     retrieval = run_retrieval()
     security_results = run_security(gold_path) if security else []
     failed_gates = [
@@ -326,6 +357,7 @@ def run_all(
         },
         "failed_gates": failed_gates,
         "release_ok": not failed_gates,
+        "planted_wrong_amount": (plant or {}).get("case_id"),
         "not_measured": [
             "answer quality and tool choice of a real model (the models are scripted)",
             "a real LLM-as-judge (only the calibration metrics exist)",
