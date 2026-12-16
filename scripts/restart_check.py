@@ -5,18 +5,21 @@
     python scripts/restart_check.py submit    # after: sign in again, submit, see the ticket
 
 Only the standard library is used, so it runs on the CI host without installing
-anything. The thread id is kept in build/restart-check.json between the two steps.
+anything. The thread id is kept in a temporary file between the two steps.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
 API = "http://127.0.0.1:8000"
-STATE = Path("build/restart-check.json")
+# Outside the checkout: it holds a (short-lived, demo) token between the two steps.
+STATE = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "finops-restart-check.json"
 USER = "ravi.kumar"
 QUESTION = "How can we save money on PRJ-0103?"
 
