@@ -88,7 +88,11 @@ def test_demo_login_gives_a_token_only_for_a_preset_user(served):
 
 
 def test_demo_login_is_absent_unless_switched_on(gold_path, tmp_path):
-    env = {"FINOPS_GOLD_PATH": str(gold_path), "FINOPS_STORE_URL": str(tmp_path / "finops.db")}
+    env = {
+        "FINOPS_GOLD_PATH": str(gold_path),
+        "FINOPS_STORE_URL": str(tmp_path / "finops.db"),
+        "FINOPS_WEB_DIR": str(tmp_path / "no-ui"),  # API only, whatever is built locally
+    }
     with TestClient(create_served_app(env)) as client:
         assert client.get("/healthz").json() == {"status": "ok"}
         assert client.get("/demo/users").status_code == 404
@@ -155,3 +159,21 @@ def test_memory_endpoints_act_on_the_callers_own_memory_only(served):
         "preferences": {"default_project_id": None, "default_cost_basis": None},
         "frequent_topics": None,
     }
+
+
+def test_the_built_ui_is_served_at_the_root_without_hiding_the_api(gold_path, tmp_path):
+    web = tmp_path / "dist"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<div id=root></div>", encoding="utf-8")
+    (web / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    env = {
+        "FINOPS_GOLD_PATH": str(gold_path),
+        "FINOPS_STORE_URL": str(tmp_path / "finops.db"),
+        "FINOPS_WEB_DIR": str(web),
+    }
+    with TestClient(create_served_app(env)) as client:
+        assert "id=root" in client.get("/").text
+        assert client.get("/assets/app.js").status_code == 200
+        assert client.get("/healthz").json() == {"status": "ok"}
+        assert client.post("/v1/questions", json={"question": JULY}).status_code == 401
+    assert ServeSettings.from_env({"FINOPS_WEB_DIR": str(tmp_path / "missing")}).web_dir is None

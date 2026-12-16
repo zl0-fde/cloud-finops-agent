@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState } from "react";
+import { type Api, ApiError } from "./api";
+import { MemoryPanel } from "./components/MemoryPanel";
+import { type ChatMessage, Message } from "./components/Message";
+import { ReviewPanel } from "./components/ReviewPanel";
+import { SignIn } from "./components/SignIn";
+import { EXAMPLES, STEP_LABELS } from "./steps";
+import type { AgentResponse, ProposalEdit, Session } from "./types";
+
+const SESSION_KEY = "finops.session";
+
+function storedSession(): Session | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sign in, ask, answer follow-ups, review a draft, see the ticket. */
+export function App({ api }: { api: Api }) {
+  const [session, setSession] = useState<Session | null>(storedSession);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [pending, setPending] = useState<AgentResponse | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [turns, setTurns] = useState(0);
+  const bottom = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ behavior: "smooth" });
+  }, [messages, pending]);
+
+  function signedIn(next: Session) {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    setSession(next);
+    newConversation();
+  }
+
+  function signOut() {
+    sessionStorage.removeItem(SESSION_KEY);
+    setSession(null);
+    newConversation();
+  }
+
+  function newConversation() {
+    setMessages([]);
+    setThreadId(null);
+    setPending(null);
+    setError(null);
+  }
+
+  function record(response: AgentResponse) {
+    setMessages((current) => [...current, { role: "assistant", response }]);
+    setThreadId(response.thread_id);
+    const waiting = ["waiting_for_input", "waiting_for_review"].includes(response.status);
+    setPending(waiting ? response : null);
+    setTurns((count) => count + 1);
+  }
+
+  async function run(action: () => Promise<AgentResponse>) {
+    setBusy(true);
+    setError(null);
+    try {
+      record(await action());
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        signOut();
+        setError("Your session has ended. Please sign in again.");
+      } else {
+        setError(caught instanceof ApiError ? caught.detail : "Something went wrong.");
+      }
+    } finally {
+      setBusy(false);
+      setStep(null);
+    }
+  }
+
+  /** A reply if the thread waits for one; otherwise a question in the same thread. */
+  async function send(input: string) {
+    const value = input.trim();
+    if (!value || !session || busy) return;
+    setText("");
+    setMessages((current) => [...current, { role: "user", text: value }]);
+    const token = session.access_token;
+    if (pending?.status === "waiting_for_input" && threadId) {
+      await run(() => api.reply(token, threadId, value));
+    } else {
+      await run(() =>
+        api.ask(token, value, threadId, (event) => setStep(STEP_LABELS[event.node] ?? event.node)),
+      );
+    }
+  }
+
+  async function decide(
+    action: "submit" | "discard",
+    proposalIds: string[],
+    edits: Record<string, ProposalEdit>,
+  ) {
+    if (!session || !threadId) return;
+    const verb = action === "submit" ? "Submit" : "Discard";
+    setMessages((current) => [...current, { role: "user", text: `${verb} ${proposalIds.join(", ")}` }]);
+    await run(() => api.review(session.access_token, threadId, action, proposalIds, edits));
+  }
+
+  const clarification = pending?.status === "waiting_for_input" ? pending.clarification : null;
+  const drafts =
+    pending?.status === "waiting_for_review"
+      ? pending.proposals.filter((proposal) => proposal.status === "draft")
+      : [];
+
+  return (
+    <div className="layout">
+      <aside>
+        <h1>FinOps Agent</h1>
+        {session ? (
+          <>
+            <p className="signed-in">
+              Signed in as <strong>{session.user_id}</strong>
+              <br />
+              <span className="muted">{session.note}</span>
+            </p>
+            <div className="actions">
+              <button onClick={newConversation}>New conversation</button>
+              <button onClick={signOut}>Sign out</button>
+            </div>
+            <MemoryPanel api={api} token={session.access_token} refreshKey={turns} />
+          </>
+        ) : (
+          <SignIn api={api} onSignedIn={signedIn} />
+        )}
+      </aside>
+      <main>
+        <h2>Cloud cost questions, with evidence</h2>
+        {!session && (
+          <>
+            {error && <p className="error">{error}</p>}
+            <p className="muted">
+              Choose a demo user and sign in. All data, policies and people here are synthetic.
+            </p>
+          </>
+        )}
+        {session && (
+          <>
+            <div className="messages" aria-live="polite">
+              {messages.map((message, index) => (
+                <Message key={index} message={message} />
+              ))}
+              {busy && <p className="progress">{step ?? "Working…"}</p>}
+              <div ref={bottom} />
+            </div>
+            {clarification && clarification.candidates.length > 0 && !busy && (
+              <div className="candidates">
+                <p className="muted">
+                  {clarification.source === "memory"
+                    ? "From your memory: nothing is queried until you confirm."
+                    : "Pick one, or type another project below."}
+                </p>
+                {clarification.candidates.map((candidate) => (
+                  <button key={candidate.project_id} onClick={() => send(candidate.project_id)}>
+                    {candidate.project_id} · {candidate.project_name}
+                    {candidate.institution_name ? ` · ${candidate.institution_name}` : ""}
+                  </button>
+                ))}
+                {clarification.source === "memory" && (
+                  <button onClick={() => send("no")}>No, none of these</button>
+                )}
+              </div>
+            )}
+            {drafts.length > 0 && (
+              <ReviewPanel
+                key={pending!.request_id}
+                drafts={drafts}
+                busy={busy}
+                onDecide={decide}
+              />
+            )}
+            {messages.length === 0 && (
+              <div className="examples">
+                <p className="muted">Try one of these:</p>
+                {EXAMPLES.map((example) => (
+                  <button key={example} onClick={() => send(example)}>
+                    {example}
+                  </button>
+                ))}
+              </div>
+            )}
+            {error && <p className="error">{error}</p>}
+            {drafts.length === 0 && (
+            <form
+              className="composer"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void send(text);
+              }}
+            >
+              <input
+                aria-label="Message"
+                value={text}
+                disabled={busy}
+                placeholder={
+                  clarification
+                    ? "Type your reply…"
+                    : "Ask about a cost, a change, a policy or how to save…"
+                }
+                onChange={(event) => setText(event.target.value)}
+              />
+              <button className="primary" type="submit" disabled={busy || !text.trim()}>
+                Send
+              </button>
+            </form>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

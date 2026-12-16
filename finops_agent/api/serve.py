@@ -21,6 +21,7 @@ under ``build/``. The personal edition sets three things:
 | ``FINOPS_MODEL_PROVIDER`` | ``scripted`` | ``scripted``, ``anthropic`` or ``bedrock`` |
 | ``FINOPS_DEMO_LOGIN`` | off | ``1`` adds the password-less ``/demo/login`` |
 | ``FINOPS_OTLP_ENDPOINT`` | off | Send traces to an OTLP/HTTP collector (Phoenix) |
+| ``FINOPS_WEB_DIR`` | ``web/dist`` if built | The React UI build, served at ``/`` |
 
 "Today" is fixed on purpose: the synthetic data ends at a known month, and with
 the real date every "last month" would point at a month that has no data. Set
@@ -38,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from finops_agent.agents.factory import build_models
 from finops_agent.api.app import create_app
@@ -65,6 +67,7 @@ class ServeSettings:
     checkpoint_url: str | None
     memory_url: str | None
     demo_login: bool
+    web_dir: Path | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> ServeSettings:
@@ -88,7 +91,14 @@ class ServeSettings:
             checkpoint_url=checkpoint_url,
             memory_url=memory_url,
             demo_login=_flag(env.get("FINOPS_DEMO_LOGIN")),
+            web_dir=_web_dir(env.get("FINOPS_WEB_DIR")),
         )
+
+
+def _web_dir(value: str | None) -> Path | None:
+    """The UI build to serve: the given folder, else ``web/dist`` if it was built."""
+    folder = Path(value.strip()) if value and value.strip() else Path("web/dist")
+    return folder if (folder / "index.html").is_file() else None
 
 
 def ensure_gold(path: Path) -> Path:
@@ -119,7 +129,11 @@ def build_runtime(settings: ServeSettings, env: Mapping[str, str] | None = None)
 def create_served_app(env: Mapping[str, str] | None = None) -> FastAPI:
     """The app as the container serves it. The runtime is built when the app starts."""
     settings = ServeSettings.from_env(env)
-    return create_app(lambda: build_runtime(settings, env), demo_login=settings.demo_login)
+    app = create_app(lambda: build_runtime(settings, env), demo_login=settings.demo_login)
+    if settings.web_dir is not None:
+        # Mounted last, so every API route above keeps precedence over the files.
+        app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
+    return app
 
 
 def main() -> None:
