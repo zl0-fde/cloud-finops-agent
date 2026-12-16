@@ -1,10 +1,11 @@
-.PHONY: install lint format test eval calibrate gate baseline demo
+.PHONY: install lint format test eval calibrate gate baseline demo web serve up memory
 
 PYTHON ?= python
 RUFF_VERSION ?= 0.15.13
 
 install:
 	$(PYTHON) -m pip install -e ".[agentcore,dev]"
+	cd web && npm ci --no-audit --no-fund
 
 lint:
 	$(PYTHON) -m ruff check finops_agent tests
@@ -35,3 +36,19 @@ baseline:
 
 demo:
 	$(PYTHON) -m finops_agent.runtime.demo
+
+# The React UI: type check, tests, build (served by the API from web/dist).
+web:
+	cd web && npm run typecheck && npm test && npm run build
+
+# The API and the built UI on http://127.0.0.1:8000, offline (scripted models, SQLite).
+serve:
+	FINOPS_DEMO_LOGIN=1 $(PYTHON) -m finops_agent.api.serve
+
+# The personal edition in containers: API + UI + Postgres.
+up:
+	docker compose up --build
+
+# The daily memory summary (normally from cron).
+memory:
+	$(PYTHON) -m finops_agent.memory
