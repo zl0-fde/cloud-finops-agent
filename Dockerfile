@@ -36,6 +36,12 @@ RUN mkdir finops_agent && touch finops_agent/__init__.py \
     && pip uninstall -y cloud-finops-agent
 COPY finops_agent ./finops_agent
 RUN pip install --no-deps ".[personal]"
+# Nothing installs packages at run time: drop the installers from the app's venv
+# too (pip vendors parts of an old setuptools, a known-vulnerability finding).
+# No runtime dependency imports pkg_resources.
+RUN pip uninstall --yes setuptools wheel \
+    && python -m pip uninstall --yes pip \
+    && ! ls /opt/venv/lib/python*/site-packages | grep -E '^(pip|setuptools|wheel)([-_.]|$)'
 
 FROM ${PYTHON_IMAGE}
 # /app/gold: synthetic Gold data, part of the image and opened read-only.
