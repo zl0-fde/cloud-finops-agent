@@ -1,8 +1,10 @@
-"""Durable records: access grants, user settings, tasks, evidence, audit and proposals.
+"""Durable records: access grants, tasks, evidence, audit and proposals.
 
 SQLite by default; any SQLAlchemy URL works, so the same tables run on the
-local PostgreSQL service or on RDS. LangGraph checkpoints are stored separately
-by the checkpointer.
+PostgreSQL container of the personal edition or on RDS. LangGraph checkpoints
+are stored separately by the checkpointer, and what is remembered about a user
+across sessions (preferences, frequent topics) lives in the LangGraph Store,
+see ``finops_agent/memory``.
 """
 
 from __future__ import annotations
@@ -22,7 +24,9 @@ from sqlalchemy import (
     Table,
     Text,
     create_engine,
+    inspect,
     select,
+    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
@@ -41,12 +45,10 @@ access_grants = Table(
     Column("project_ids", Text, nullable=False, default="[]"),
 )
 
-user_settings = Table(
-    "user_settings",
-    metadata,
-    Column("user_id", String(128), primary_key=True),
-    Column("default_cost_basis", String(32)),
-)
+# Until 2026-12 a user's default cost basis was kept in this table. It now lives
+# with the rest of the user's preferences in the LangGraph Store; the table is
+# only read once, by ``finops_agent.memory.migrate``, and then dropped.
+LEGACY_USER_SETTINGS = "user_settings"
 
 tasks = Table(
     "tasks",
@@ -56,6 +58,9 @@ tasks = Table(
     Column("user_id", String(128), nullable=False, index=True),
     Column("status", String(32), nullable=False),
     Column("intent", String(32)),
+    # The project the question was resolved to, if any. Only the id: the daily
+    # memory summary reads it to see which projects a user keeps asking about.
+    Column("project_id", String(64)),
     Column("question", Text, nullable=False),
     Column("answer", Text),
     Column("versions", Text, nullable=False, default="{}"),
@@ -132,19 +137,50 @@ def create_store_engine(url: str | Path | None = None) -> Engine:
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
-    text = str(url)
-    if "://" not in text:
-        Path(text).parent.mkdir(parents=True, exist_ok=True)
-        text = f"sqlite:///{Path(text).as_posix()}"
-    if text.startswith("sqlite"):
-        return create_engine(text, future=True, connect_args={"check_same_thread": False})
-    return create_engine(text, future=True)
+    address = str(url)
+    if "://" not in address:
+        Path(address).parent.mkdir(parents=True, exist_ok=True)
+        address = f"sqlite:///{Path(address).as_posix()}"
+    if address.startswith("sqlite"):
+        return create_engine(address, future=True, connect_args={"check_same_thread": False})
+    # pool_pre_ping: a connection the database closed while the service was idle
+    # (a restarted Postgres container) is replaced instead of failing a request.
+    return create_engine(sqlalchemy_url(address), future=True, pool_pre_ping=True)
+
+
+def sqlalchemy_url(url: str) -> str:
+    """A PostgreSQL URL in the form SQLAlchemy needs for the psycopg 3 driver.
+
+    One URL is given for the whole service (``postgresql://user@host/db``); the
+    checkpointer and the memory store use it as is, SQLAlchemy needs the driver named.
+    """
+    for scheme in ("postgresql://", "postgres://"):
+        if url.startswith(scheme):
+            return "postgresql+psycopg://" + url[len(scheme) :]
+    return url
+
+
+def is_postgres_url(url: str | Path | None) -> bool:
+    return str(url or "").startswith(("postgresql://", "postgres://", "postgresql+"))
+
+
+# Columns added after the first release. ``create_all`` creates missing tables but
+# never alters one, so a database made by an older version gets them added here.
+_ADDED_COLUMNS = (("tasks", "project_id", "VARCHAR(64)"),)
 
 
 class Store:
     def __init__(self, engine: Engine | None = None) -> None:
         self.engine = engine or create_store_engine()
         metadata.create_all(self.engine)
+        self._add_missing_columns()
+
+    def _add_missing_columns(self) -> None:
+        inspector = inspect(self.engine)
+        for table, column, kind in _ADDED_COLUMNS:
+            if column not in {item["name"] for item in inspector.get_columns(table)}:
+                with self.engine.begin() as connection:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
 
     # ------------------------------------------------------------------ access
 
@@ -158,19 +194,45 @@ class Store:
         department_codes: tuple[str, ...] = (),
         project_ids: tuple[str, ...] = (),
     ) -> None:
+        """Add a grant. Adding the same grant again changes nothing.
+
+        The demo grants are seeded at every start-up; on a database that outlives
+        the process (a file, Postgres) they would otherwise pile up, one copy per start.
+        """
+        if subject_type not in ("user", "group"):
+            raise ValueError("subject_type must be 'user' or 'group'")
+        values = {
+            "subject_type": subject_type,
+            "subject": subject,
+            "role": role,
+            "all_data": all_data,
+            "department_codes": json.dumps(list(department_codes)),
+            "project_ids": json.dumps(list(project_ids)),
+        }
+        with self.engine.begin() as connection:
+            same = select(access_grants.c.id).where(
+                access_grants.c.subject_type == subject_type,
+                access_grants.c.subject == subject,
+                access_grants.c.role.is_(None) if role is None else access_grants.c.role == role,
+                access_grants.c.all_data == all_data,
+                access_grants.c.department_codes == values["department_codes"],
+                access_grants.c.project_ids == values["project_ids"],
+            )
+            if connection.execute(same).first() is None:
+                connection.execute(access_grants.insert().values(**values))
+
+    def revoke(self, subject_type: str, subject: str) -> int:
+        """Remove every grant of one user or group. Returns how many were removed."""
         if subject_type not in ("user", "group"):
             raise ValueError("subject_type must be 'user' or 'group'")
         with self.engine.begin() as connection:
-            connection.execute(
-                access_grants.insert().values(
-                    subject_type=subject_type,
-                    subject=subject,
-                    role=role,
-                    all_data=all_data,
-                    department_codes=json.dumps(list(department_codes)),
-                    project_ids=json.dumps(list(project_ids)),
+            result = connection.execute(
+                access_grants.delete().where(
+                    access_grants.c.subject_type == subject_type,
+                    access_grants.c.subject == subject,
                 )
             )
+        return int(result.rowcount or 0)
 
     def grants_for(self, user_id: str, groups: tuple[str, ...]) -> list[dict[str, Any]]:
         subjects = [("user", user_id), *(("group", group) for group in groups)]
@@ -193,18 +255,6 @@ class Store:
                     )
         return rows
 
-    def set_default_cost_basis(self, user_id: str, cost_basis: str | None) -> None:
-        with self.engine.begin() as connection:
-            connection.execute(user_settings.delete().where(user_settings.c.user_id == user_id))
-            connection.execute(
-                user_settings.insert().values(user_id=user_id, default_cost_basis=cost_basis)
-            )
-
-    def default_cost_basis(self, user_id: str) -> str | None:
-        query = select(user_settings.c.default_cost_basis).where(user_settings.c.user_id == user_id)
-        with self.engine.connect() as connection:
-            return connection.execute(query).scalar_one_or_none()
-
     # ------------------------------------------------------------------- tasks
 
     def save_task(
@@ -218,6 +268,7 @@ class Store:
         intent: str | None = None,
         answer: str | None = None,
         versions: dict[str, Any] | None = None,
+        project_id: str | None = None,
     ) -> None:
         now = _now()
         with self.engine.begin() as connection:
@@ -229,6 +280,7 @@ class Store:
                 "user_id": user_id,
                 "status": status,
                 "intent": intent,
+                "project_id": project_id,
                 "question": question,
                 "answer": answer,
                 "versions": json.dumps(versions or {}, sort_keys=True),
@@ -265,6 +317,37 @@ class Store:
         with self.engine.connect() as connection:
             request_id = connection.execute(query).scalars().first()
         return self.get_task(request_id) if request_id else None
+
+    def questions_since(self, since: str, until: str | None = None) -> dict[str, list[dict]]:
+        """Each user's questions created in ``[since, until)``, oldest first.
+
+        ``since`` and ``until`` are ISO timestamps in UTC, compared as text with
+        ``created_at`` (written in the same format). Only what the daily memory
+        summary needs is returned: the redacted question, its intent, the project
+        it was resolved to and when it was asked. Never an answer or an amount.
+        """
+        query = select(
+            tasks.c.user_id,
+            tasks.c.question,
+            tasks.c.intent,
+            tasks.c.project_id,
+            tasks.c.created_at,
+        ).where(tasks.c.created_at >= since)
+        if until is not None:
+            query = query.where(tasks.c.created_at < until)
+        by_user: dict[str, list[dict]] = {}
+        with self.engine.connect() as connection:
+            rows = connection.execute(query.order_by(tasks.c.created_at, tasks.c.request_id))
+            for row in rows.mappings():
+                by_user.setdefault(row["user_id"], []).append(
+                    {
+                        "question": row["question"],
+                        "intent": row["intent"],
+                        "project_id": row["project_id"],
+                        "asked_at": row["created_at"],
+                    }
+                )
+        return by_user
 
     # ---------------------------------------------------------------- evidence
 

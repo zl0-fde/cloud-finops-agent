@@ -14,6 +14,7 @@ from finops_agent.identity.seed import (
     PROJECT_OWNER,
 )
 from finops_agent.identity.tokens import InvalidToken
+from finops_agent.memory import Preferences
 from finops_agent.persistence.store import access_grants
 from finops_agent.runtime.local import build_local_runtime
 from finops_agent.runtime.service import NothingToResume, TaskNotFound
@@ -95,7 +96,10 @@ def test_role_default_and_saved_default_fill_an_unnamed_basis(runtime):
     )
     assert "default for your role" in finance.answer
 
-    runtime.store.set_default_cost_basis(PROJECT_OWNER.user_id, "billed_cost")
+    # The saved default is a preference in long-term memory, not a business table.
+    runtime.memory.set_preferences(
+        PROJECT_OWNER.user_id, Preferences(default_cost_basis="billed_cost")
+    )
     owner = runtime.service.ask(runtime.token_for(PROJECT_OWNER), question)
     assert (owner.params["cost_basis"], owner.params["basis_source"]) == (
         "billed_cost",

@@ -4,16 +4,17 @@ Each cloud component has a local stand-in behind the same interface: DuckDB for
 Athena, in-process MCP servers for the tool services, an in-memory index for the
 search cluster, a scripted reasoner for the models, SQLite for Postgres, and a
 local key pair for the identity provider.
+
+The same function assembles the personal edition: give it a ``postgresql://``
+``store_url`` and real ``models`` and the business tables, the checkpoints and
+the long-term memory are on Postgres and the models are Claude. Nothing else changes.
 """
 
 from __future__ import annotations
 
-import sqlite3
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-
-from langgraph.checkpoint.sqlite import SqliteSaver
 
 from finops_agent.agents.prompts import PROMPT_VERSION
 from finops_agent.agents.reasoner import ModelRouter, Reasoner
@@ -24,8 +25,10 @@ from finops_agent.graph.state import Dependencies, Limits
 from finops_agent.identity.directory import CallerAuthenticator, PermissionDirectory
 from finops_agent.identity.seed import DemoUser, seed_access
 from finops_agent.identity.tokens import LocalIssuer
+from finops_agent.memory.user_memory import UserMemory
 from finops_agent.observability.tracing import setup_local_tracing
-from finops_agent.persistence.store import Store, create_store_engine
+from finops_agent.persistence.backends import Persistence, open_persistence
+from finops_agent.persistence.store import Store
 from finops_agent.query_service.executor import DuckDBExecutor
 from finops_agent.query_service.mcp_server import build_query_server
 from finops_agent.query_service.service import QueryService
@@ -50,8 +53,11 @@ class LocalRuntime:
     # ScriptedReasoner by default (the offline evals queue faults on it).
     haiku: Reasoner
     sonnet: Reasoner
+    router: ModelRouter
+    memory: UserMemory
+    clock: Clock
     _executor: DuckDBExecutor
-    _checkpoints: sqlite3.Connection
+    _persistence: Persistence
 
     def token_for(self, user: DemoUser, **options: object) -> str:
         return self.issuer.issue(user.user_id, user.groups, **options)
@@ -59,7 +65,7 @@ class LocalRuntime:
     def close(self) -> None:
         self.gateway.close()
         self._executor.close()
-        self._checkpoints.close()
+        self._persistence.close()
 
     def __enter__(self) -> LocalRuntime:
         return self
@@ -74,6 +80,7 @@ def build_local_runtime(
     as_of: str | date | None = None,
     store_url: str | Path | None = None,
     checkpoint_path: str | Path | None = None,
+    memory_path: str | Path | None = None,
     limits: Limits | None = None,
     clock: Clock | None = None,
     documents: list[SourceDocument] | None = None,
@@ -82,6 +89,11 @@ def build_local_runtime(
 ) -> LocalRuntime:
     """Build and start the local stack. ``as_of`` fixes "today" for demos and tests.
 
+    ``store_url`` holds the business tables: in-memory SQLite when ``None``, a
+    SQLite file, or a ``postgresql://`` URL. With Postgres, the checkpoints and the
+    long-term memory go to the same database unless ``checkpoint_path`` /
+    ``memory_path`` say otherwise (a path means a SQLite file; a URL another database).
+
     The knowledge base is built from the packaged synthetic documents unless
     ``documents`` is given. ``public_docs`` adds downloaded public pages from a
     local folder. ``models`` (``{"haiku": ..., "sonnet": ...}``, see
@@ -89,7 +101,10 @@ def build_local_runtime(
     """
     setup_local_tracing()
     clock = clock or (fixed_clock(as_of) if as_of else system_clock)
-    store = Store(create_store_engine(store_url))
+    persistence = open_persistence(
+        store_url, checkpoint_url=checkpoint_path, memory_url=memory_path
+    )
+    store = persistence.store
     seed_access(store)
     issuer = LocalIssuer()
     directory = PermissionDirectory(store)
@@ -118,7 +133,6 @@ def build_local_runtime(
         haiku, sonnet = models["haiku"], models["sonnet"]
     router = ModelRouter({"haiku": haiku, "sonnet": sonnet})
 
-    checkpoints = sqlite3.connect(str(checkpoint_path or ":memory:"), check_same_thread=False)
     deps = Dependencies(
         gateway=gateway,
         router=router,
@@ -138,7 +152,9 @@ def build_local_runtime(
             }
         ),
     )
-    service = AgentService(deps, issuer.verifier(), SqliteSaver(checkpoints))
+    service = AgentService(
+        deps, issuer.verifier(), persistence.checkpointer, store=persistence.memory
+    )
     return LocalRuntime(
         service=service,
         issuer=issuer,
@@ -148,6 +164,9 @@ def build_local_runtime(
         tickets=tickets,
         haiku=haiku,
         sonnet=sonnet,
+        router=router,
+        memory=UserMemory(persistence.memory),
+        clock=clock,
         _executor=executor,
-        _checkpoints=checkpoints,
+        _persistence=persistence,
     )

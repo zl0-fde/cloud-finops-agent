@@ -1,34 +1,88 @@
 """OpenTelemetry setup and the span helpers the rest of the code uses.
 
 Attributes never carry the access token, the question text or the answer text:
-only identifiers, statuses, counts and timings.
+only identifiers, statuses, counts and timings. The one exception is a switch
+for demos, ``FINOPS_TRACE_CONTENT=1``, which adds the redacted question and the
+answer to the request span; it is off unless set.
+
+Finished spans are kept in memory so tests, the evals and the local runtime can
+read a trace back. The buffer is bounded (``FINOPS_TRACE_BUFFER`` spans, 5000 by
+default, 0 to keep none): a service that runs for weeks must not grow with every
+request. Sending spans to a collector such as Phoenix is in ``export.py``.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import threading
-from collections.abc import Iterator, Mapping
+from collections import deque
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.trace import Span, Status, StatusCode
 
 TRACER_NAME = "finops_agent"
 SERVICE_NAME = "finops-agent"
 
+BUFFER_ENV = "FINOPS_TRACE_BUFFER"
+CONTENT_ENV = "FINOPS_TRACE_CONTENT"
+DEFAULT_BUFFER = 5000
+
 _lock = threading.Lock()
-_exporter: InMemorySpanExporter | None = None
+_exporter: BoundedSpanExporter | None = None
 _provider: TracerProvider | None = None
 
 
-def setup_local_tracing() -> InMemorySpanExporter:
-    """Install a tracer provider that keeps finished spans in memory. Idempotent.
+class BoundedSpanExporter(SpanExporter):
+    """Keeps the most recent ``max_spans`` finished spans and drops older ones."""
+
+    def __init__(self, max_spans: int = DEFAULT_BUFFER) -> None:
+        self.max_spans = max(0, int(max_spans))
+        self._spans: deque[ReadableSpan] = deque(maxlen=self.max_spans or 1)
+        self._guard = threading.Lock()
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        if self.max_spans:
+            with self._guard:
+                self._spans.extend(spans)
+        return SpanExportResult.SUCCESS
+
+    def get_finished_spans(self) -> tuple[ReadableSpan, ...]:
+        with self._guard:
+            return tuple(self._spans)
+
+    def clear(self) -> None:
+        with self._guard:
+            self._spans.clear()
+
+    def shutdown(self) -> None:
+        pass
+
+    def force_flush(self, timeout_millis: int = 30000) -> bool:
+        return True
+
+
+def _buffer_size() -> int:
+    raw = (os.environ.get(BUFFER_ENV) or "").strip()
+    try:
+        return max(0, int(raw)) if raw else DEFAULT_BUFFER
+    except ValueError:
+        return DEFAULT_BUFFER
+
+
+def content_enabled() -> bool:
+    """Whether the question and the answer may be put on the request span (demos only)."""
+    return (os.environ.get(CONTENT_ENV) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def setup_local_tracing() -> BoundedSpanExporter:
+    """Install a tracer provider that keeps recent finished spans in memory. Idempotent.
 
     OpenTelemetry allows one global provider per process, so this provider is
     created once and shared; spans are told apart by trace id.
@@ -38,11 +92,18 @@ def setup_local_tracing() -> InMemorySpanExporter:
         if _exporter is None:
             from opentelemetry.sdk.resources import Resource
 
-            _exporter = InMemorySpanExporter()
+            _exporter = BoundedSpanExporter(_buffer_size())
             _provider = TracerProvider(resource=Resource.create({"service.name": SERVICE_NAME}))
             _provider.add_span_processor(SimpleSpanProcessor(_exporter))
             trace.set_tracer_provider(_provider)
         return _exporter
+
+
+def provider() -> TracerProvider:
+    """The shared tracer provider, created on first use."""
+    setup_local_tracing()
+    assert _provider is not None
+    return _provider
 
 
 def tracer() -> trace.Tracer:

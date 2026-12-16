@@ -1,10 +1,16 @@
-"""FastAPI app: questions, clarification replies, proposal review, tasks, versions.
+"""FastAPI app: questions, clarification replies, proposal review, tasks, memory, versions.
 
 Every endpoint except the health check needs a bearer token; the service
 verifies it (signature, issuer, audience, expiry) before anything runs. The
 request bodies forbid unknown fields, so a client cannot slip in a user, role
 or scope. Endpoints are plain ``def``: the agent is synchronous and FastAPI
 runs them in its thread pool.
+
+``demo_login=True`` adds ``/demo/users`` and ``/demo/login``, which hand out a
+token for one of the preset demo users without a password. That is for a demo
+only: it is off by default, ``serve.py`` turns it on only with
+``FINOPS_DEMO_LOGIN=1``, and on a public address it must sit behind another
+layer of authentication (see ``deploy/``).
 """
 
 from __future__ import annotations
@@ -20,8 +26,17 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from finops_agent.contracts.proposal import ProposalEdit
+from finops_agent.contracts.query import CostBasis
+from finops_agent.identity.directory import NotAuthorized
+from finops_agent.identity.seed import DEMO_USERS
 from finops_agent.identity.tokens import InvalidToken
-from finops_agent.runtime.service import AgentService, NothingToResume, TaskNotFound
+from finops_agent.runtime.service import (
+    AgentService,
+    MemoryUnavailable,
+    NothingToResume,
+    PreferenceRejected,
+    TaskNotFound,
+)
 
 _THREAD_ID = r"^[A-Za-z0-9_-]{1,64}$"
 
@@ -45,6 +60,24 @@ class ReviewBody(BaseModel):
     action: str = Field(pattern=r"^(submit|discard)$")
     proposal_ids: list[str] = Field(default_factory=list, max_length=20)
     edits: dict[str, ProposalEdit] = Field(default_factory=dict)
+
+
+class PreferencesBody(BaseModel):
+    """The whole of the caller's preferences: a field left out or null is cleared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    default_project_id: str | None = Field(default=None, max_length=64)
+    default_cost_basis: CostBasis | None = None
+
+
+class DemoLoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: str = Field(min_length=1, max_length=128)
+
+
+DEMO_TOKEN_TTL_SECONDS = 8 * 3600
 
 
 class Runtime(Protocol):
@@ -76,7 +109,7 @@ def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
 
-def create_app(runtime_factory: Callable[[], Runtime]) -> FastAPI:
+def create_app(runtime_factory: Callable[[], Runtime], *, demo_login: bool = False) -> FastAPI:
     """Build the app. ``runtime_factory`` is called once at start-up."""
 
     @asynccontextmanager
@@ -107,6 +140,20 @@ def create_app(runtime_factory: Callable[[], Runtime]) -> FastAPI:
     @app.exception_handler(TaskNotFound)
     def task_not_found(_: Request, exc: TaskNotFound) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": "Task not found."})
+
+    @app.exception_handler(MemoryUnavailable)
+    def memory_unavailable(_: Request, exc: MemoryUnavailable) -> JSONResponse:
+        return JSONResponse(
+            status_code=503, content={"detail": "Long-term memory is not enabled here."}
+        )
+
+    @app.exception_handler(PreferenceRejected)
+    def preference_rejected(_: Request, exc: PreferenceRejected) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    @app.exception_handler(NotAuthorized)
+    def not_authorized(_: Request, exc: NotAuthorized) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": f"No access: {exc}."})
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
@@ -145,5 +192,47 @@ def create_app(runtime_factory: Callable[[], Runtime]) -> FastAPI:
     def task(request_id: str, token: Token, agent: Agent) -> dict[str, Any]:
         """A task with its evidence and audit trail: for its owner or an admin."""
         return agent.task(token, request_id)
+
+    # --------------------------------------------------------------- memory
+    # A user reads, changes and deletes only their own memory: the user id comes
+    # from the verified token and there is no user parameter anywhere.
+
+    @app.get("/v1/memory")
+    def memory(token: Token, agent: Agent) -> dict[str, Any]:
+        return agent.memory(token)
+
+    @app.put("/v1/memory/preferences")
+    def set_preferences(body: PreferencesBody, token: Token, agent: Agent) -> dict[str, Any]:
+        return agent.set_preferences(
+            token,
+            default_project_id=body.default_project_id,
+            default_cost_basis=body.default_cost_basis,
+        )
+
+    @app.delete("/v1/memory")
+    def forget(token: Token, agent: Agent) -> dict[str, Any]:
+        return agent.forget(token)
+
+    if demo_login:
+        users = {user.user_id: user for user in DEMO_USERS}
+
+        @app.get("/demo/users")
+        def demo_users() -> list[dict[str, str]]:
+            return [{"user_id": user.user_id, "note": user.note} for user in DEMO_USERS]
+
+        @app.post("/demo/login")
+        def demo_log_in(body: DemoLoginBody, request: Request) -> dict[str, Any]:
+            """A token for one of the preset demo users. No other user can be named."""
+            user = users.get(body.user_id)
+            if user is None:
+                raise HTTPException(status_code=404, detail="Not a demo user.")
+            token = request.app.state.runtime.token_for(user, ttl_seconds=DEMO_TOKEN_TTL_SECONDS)
+            return {
+                "access_token": token,
+                "token_type": "bearer",
+                "expires_in": DEMO_TOKEN_TTL_SECONDS,
+                "user_id": user.user_id,
+                "note": user.note,
+            }
 
     return app

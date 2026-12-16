@@ -53,6 +53,7 @@ from finops_agent.contracts.proposal import ProposalDraft, ReviewDecision
 from finops_agent.graph.proposals import apply_edit, build_drafts, ticket_arguments
 from finops_agent.graph.state import AgentState, Dependencies, RunContext
 from finops_agent.identity.directory import NotAuthorized
+from finops_agent.memory.user_memory import UserMemory
 from finops_agent.observability.tracing import current_trace_id, set_attributes, start_span
 from finops_agent.query_service.cost_basis import BASIS_LABEL, resolve_cost_basis
 from finops_agent.query_service.periods import (
@@ -110,6 +111,21 @@ _PASSAGE_FIELDS = (
     "text",
 )
 _FILLER = {"the", "one", "project", "at", "in", "of", "for", "from", "please", "i", "mean"}
+# Replies to "should I look at the project you usually ask about?".
+_YES = re.compile(
+    r"(?:yes|yep|yeah|y|ok|okay|sure|correct|right|that one|that project|go ahead|please do)"
+    r"(?:[ ,]+(?:please|thanks|that one|that project|go ahead))*[.! ]*",
+    re.I,
+)
+_NO = re.compile(
+    r"(?:no|nope|n|neither|none|not that one|no project|all|all of them|everything|all projects)"
+    r"(?:[ ,]+(?:thanks|thank you))*[.! ]*",
+    re.I,
+)
+_PROJECT_CODE = re.compile(r"\bPRJ-[A-Za-z0-9-]+\b", re.I)
+# How many remembered projects are checked and offered. Each check is one tool
+# call from the request's budget, so the list is kept short.
+_MAX_SUGGESTIONS = 2
 _ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
 _MAX_ROWS_IN_STATE = 20
 _STEP_NAMES = {
@@ -189,6 +205,29 @@ def _pick_candidate(reply: str, candidates: list[dict[str, Any]]) -> dict[str, A
     return matches[0] if len(matches) == 1 else None
 
 
+def _suggestion_question(offered: list[dict[str, Any]]) -> str:
+    """How a remembered project is offered. It names the project and never an amount."""
+    if len(offered) == 1:
+        item = offered[0]
+        lead = (
+            "Your default project is"
+            if item.get("remembered_as") == "default_project"
+            else "You often ask about"
+        )
+        return (
+            f"{lead} {item['project_id']} ({item['project_name']}). Should I look at that "
+            "project? Reply yes, or name another project."
+        )
+    listing = "; ".join(
+        f"{index}. {item['project_id']} ({item['project_name']})"
+        for index, item in enumerate(offered, start=1)
+    )
+    return (
+        f"Which project do you mean? You usually ask about: {listing}. "
+        "Reply with a number, or name another project."
+    )
+
+
 def _traced(name: str, fn: Callable[..., Any]) -> Callable[..., Any]:
     """Run a node inside its own span, keeping the node's signature for LangGraph."""
     takes_runtime = "runtime" in inspect.signature(fn).parameters
@@ -223,8 +262,18 @@ def _traced(name: str, fn: Callable[..., Any]) -> Callable[..., Any]:
     return node
 
 
-def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
+def build_graph(deps: Dependencies, checkpointer: Any, store: Any = None) -> Any:
+    """Compile the main graph.
+
+    ``store`` is the LangGraph Store that holds long-term memory (see
+    ``finops_agent/memory``); nodes reach it as ``runtime.store``. Without one the
+    agent runs exactly as before, with nothing remembered between threads.
+    """
+    memory_store = store
     store, gateway, router, limits = deps.store, deps.gateway, deps.router, deps.limits
+
+    def memory_of(runtime: Runtime[RunContext]) -> UserMemory | None:
+        return UserMemory(runtime.store) if runtime.store is not None else None
 
     def caller(runtime: Runtime[RunContext]) -> Caller:
         context = runtime.context
@@ -245,6 +294,7 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
                 "models": router.model_ids(),
                 **deps.versions(),
             },
+            project_id=(merged.get("params") or {}).get("project_id"),
         )
 
     # ------------------------------------------------------------ authenticate
@@ -401,6 +451,10 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
         executions = list(state.get("tool_executions", []))
         missing: list[str] = []
         clarification: dict[str, Any] | None = None
+        flags = list(state.get("flags", []))
+        # Memory is read by the verified user id only, never by anything in the state.
+        user_id = runtime.context.identity.user_id
+        memory = memory_of(runtime)
 
         def fail(outcome: str, message: str) -> dict[str, Any]:
             return {
@@ -456,7 +510,9 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
                     explicit=explicit,
                     question=state["request"]["question"],
                     role=state["auth"]["role"],
-                    user_default=store.default_cost_basis(state["auth"]["user_id"]),
+                    user_default=(
+                        memory.preferences(user_id).default_cost_basis if memory else None
+                    ),
                 )
                 basis, source = decision.cost_basis, decision.source
             params.update(
@@ -514,21 +570,51 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
                     department_code=previous.get("department_code"),
                     project_resolved=True,
                 )
-            elif intent == "optimization":
-                # Recommendations are checked per project, so a project is required.
-                missing.append("project")
-                clarification = {
-                    "field": "project",
-                    "question": "Which project should I look at? A project code is easiest.",
-                    "candidates": [],
-                }
             else:
-                params["project_resolved"] = True  # no project named: the caller's whole scope
+                # No project in the question or earlier in the thread. If the question
+                # points at one anyway ("why is it up again?") or needs one, offer the
+                # project this user usually asks about. It is only an offer: nothing is
+                # queried for it until the user confirms.
+                offered: list[dict[str, Any]] = []
+                if (
+                    memory is not None
+                    and not params.get("memory_offered")
+                    and (reuse or intent == "optimization")
+                ):
+                    params["memory_offered"] = True
+                    offered = remembered_projects(memory, user_id, runtime, executions, flags)
+                if offered:
+                    missing.append("project")
+                    clarification = {
+                        "field": "project",
+                        "source": "memory",
+                        "question": _suggestion_question(offered),
+                        "candidates": offered,
+                    }
+                    flags.append("memory_suggestion")
+                    store.audit(
+                        runtime.context.request_id,
+                        user_id,
+                        "workflow",
+                        "memory_suggested",
+                        {"project_ids": [item["project_id"] for item in offered]},
+                    )
+                elif intent == "optimization":
+                    # Recommendations are checked per project, so a project is required.
+                    missing.append("project")
+                    clarification = {
+                        "field": "project",
+                        "question": "Which project should I look at? A project code is easiest.",
+                        "candidates": [],
+                    }
+                else:
+                    params["project_resolved"] = True  # no project named: the whole scope
 
         if not missing:
             return {
                 "params": params,
                 "tool_executions": executions,
+                "flags": flags,
                 "status": "running",
                 "missing_fields": [],
                 "clarification": None,
@@ -546,12 +632,48 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
         update = {
             "params": params,
             "tool_executions": executions,
+            "flags": flags,
             "status": "waiting_for_input",
             "missing_fields": missing,
             "clarification": clarification,
         }
         save_task({**state, **update}, runtime)
         return update
+
+    def remembered_projects(
+        memory: UserMemory,
+        user_id: str,
+        runtime: Runtime[RunContext],
+        executions: list[dict[str, Any]],
+        flags: list[str],
+    ) -> list[dict[str, Any]]:
+        """The user's usual projects that they may still see, to offer as candidates.
+
+        Memory holds only project ids. Each one is looked up again through the query
+        service with the caller's token, exactly like a project named in a question:
+        if access was withdrawn since it was remembered, the lookup does not return
+        it and it is not offered. Names come from that lookup, not from memory.
+        """
+        offered: list[dict[str, Any]] = []
+        for suggestion in memory.suggested_projects(user_id)[:_MAX_SUGGESTIONS]:
+            if len(executions) >= limits.global_tool_calls:
+                break
+            outcome = gateway.call(
+                "intake",
+                ToolCall(
+                    f"call-{uuid.uuid4().hex[:8]}",
+                    "resolve_project",
+                    {"text": suggestion["project_id"]},
+                ),
+                caller(runtime),
+            )
+            executions.append({**_compact(outcome, "intake"), "requested_by": "memory"})
+            candidates = outcome.payload.get("candidates", [])
+            if outcome.status == "ok" and candidates:
+                offered.append({**candidates[0], "remembered_as": suggestion["reason"]})
+            elif "memory_suggestion_dropped" not in flags:
+                flags.append("memory_suggestion_dropped")
+        return offered
 
     # ----------------------------------------------------------------- clarify
 
@@ -567,8 +689,33 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
         entities = dict(state["entities"])
         params = dict(state["params"])
         if pending.get("field") == "project":
-            chosen = _pick_candidate(reply, pending.get("candidates", []))
-            if chosen:
+            candidates = pending.get("candidates", [])
+            text = " ".join(reply.split())
+            declined = False
+            chosen = None
+            if pending.get("source") == "memory":
+                # The offer came from memory. "Yes" takes it, "no" declines it, and
+                # anything else names the project the user actually means, which wins.
+                # Yes and no are read first: as free text, "no" would match part of a
+                # project name.
+                if _YES.fullmatch(text) and len(candidates) == 1:
+                    chosen = candidates[0]
+                elif _NO.fullmatch(text):
+                    declined = True
+                else:
+                    chosen = _pick_candidate(reply, candidates)
+                    if chosen is None:
+                        named = _PROJECT_CODE.search(text)
+                        reply = (
+                            named.group(0)
+                            if named
+                            else re.sub(r"^(?:no|not)\b[ ,.:-]*", "", text, flags=re.I)
+                        )
+            else:
+                chosen = _pick_candidate(reply, candidates)
+            if declined:
+                flags.append("memory_suggestion_declined")
+            elif chosen:
                 params.update(
                     project_id=chosen["project_id"],
                     project_name=chosen["project_name"],
@@ -1507,4 +1654,4 @@ def build_graph(deps: Dependencies, checkpointer: Any) -> Any:
     graph.add_conditional_edges("proposal", after_proposal, ["review", "audit"])
     graph.add_edge("review", "audit")
     graph.add_edge("audit", END)
-    return graph.compile(checkpointer=checkpointer)
+    return graph.compile(checkpointer=checkpointer, store=memory_store)

@@ -7,7 +7,7 @@ arithmetic are enforced in code, and each answer is checked after it is written.
 
 from __future__ import annotations
 
-PROMPT_VERSION = "2026.11.7"
+PROMPT_VERSION = "2026.12.1"
 
 TRIAGE = """\
 You classify one question for a cloud cost assistant and extract its parameters.
@@ -167,6 +167,23 @@ Rules:
 # Every task returns one JSON object. Seen with Claude Sonnet 4.6 on Bedrock: a reply
 # with one object, "Wait, ... let me re-read the rules", then a second object. Code
 # refuses two objects (they may disagree) and asks once more with "output_error".
+SUMMARISE_TOPICS = """\
+You read one user's past questions to a cloud cost assistant and name what they keep asking
+about, so the assistant can offer the right project next time.
+Return one JSON object and nothing else:
+{"topics": [{"topic": string, "project_id": string or null}]}
+
+Rules:
+- At most max_topics topics, the most frequent first. A topic is a short phrase of 3 to 8
+  words, such as "month-over-month increase" or "commitment purchase approval".
+- project_id is copied exactly from a question's project_id, or null. Never invent one.
+- Never write an amount, a price, a percentage of spend or any other figure in a topic.
+  "[amount]" in a question marks a figure that was removed; do not guess it.
+- Do not include names of people, account numbers or anything personal.
+- One-off questions are not topics. If nothing repeats, return the single clearest subject.
+- If "violations" is present, your previous summary broke those rules. Fix exactly those.
+"""
+
 ONE_OBJECT = """\
 - Decide before you write. Reply with exactly one JSON object; never write a second one
   to correct or restate the first.
@@ -185,5 +202,6 @@ PROMPTS: dict[str, str] = {
         "compose_answer": COMPOSE_ANSWER,
         "policy_search": POLICY_SEARCH,
         "policy_answer": POLICY_ANSWER,
+        "summarise_topics": SUMMARISE_TOPICS,
     }.items()
 }

@@ -19,8 +19,15 @@ from finops_agent.graph.state import Dependencies, RunContext
 from finops_agent.graph.workflow import build_graph
 from finops_agent.identity.directory import NotAuthorized
 from finops_agent.identity.tokens import JwtVerifier, VerifiedIdentity
-from finops_agent.observability.tracing import current_trace_id, set_attributes, start_span
+from finops_agent.memory.user_memory import Preferences, UserMemory
+from finops_agent.observability.tracing import (
+    content_enabled,
+    current_trace_id,
+    set_attributes,
+    start_span,
+)
 from finops_agent.observability.usage import usage_summary
+from finops_agent.tools.gateway import Caller, ToolCall
 
 
 class NothingToResume(Exception):
@@ -29,6 +36,14 @@ class NothingToResume(Exception):
 
 class TaskNotFound(Exception):
     pass
+
+
+class MemoryUnavailable(Exception):
+    """This deployment runs without a memory store."""
+
+
+class PreferenceRejected(Exception):
+    """A preference could not be saved. The message is safe to show the user."""
 
 
 @dataclass(frozen=True)
@@ -58,10 +73,14 @@ class AgentResponse:
 
 
 class AgentService:
-    def __init__(self, deps: Dependencies, verifier: JwtVerifier, checkpointer: Any) -> None:
+    def __init__(
+        self, deps: Dependencies, verifier: JwtVerifier, checkpointer: Any, store: Any = None
+    ) -> None:
+        """``store`` is the LangGraph Store for long-term memory; ``None`` runs without it."""
         self._deps = deps
         self._verifier = verifier
-        self._graph = build_graph(deps, checkpointer)
+        self._graph = build_graph(deps, checkpointer, store)
+        self._memory = UserMemory(store) if store is not None else None
 
     @property
     def graph(self) -> Any:
@@ -113,6 +132,8 @@ class AgentService:
             }
         }
         with start_span("finops.request", self._root_attributes("ask_stream", context)) as span:
+            if content_enabled():
+                span.set_attribute("input.value", redacted.text)
             interrupts: Any = None
             for chunk in self._graph.stream(
                 request, config, context=context, stream_mode="updates"
@@ -240,6 +261,7 @@ class AgentService:
             "versions.prompt": versions.get("prompt_version"),
             "versions.catalog": versions.get("catalog_version"),
             "versions.index": versions.get("index_version"),
+            "openinference.span.kind": "CHAIN",
         }
 
     @staticmethod
@@ -254,13 +276,20 @@ class AgentService:
                 "usage.output_tokens": response.usage.get("output_tokens", 0),
                 "usage.model_calls": response.usage.get("model_calls", 0),
                 "usage.tool_calls": response.usage.get("tool_calls", 0),
+                "llm.token_count.prompt": response.usage.get("input_tokens", 0),
+                "llm.token_count.completion": response.usage.get("output_tokens", 0),
             },
         )
+        if content_enabled() and response.answer:
+            # Demo switch only (FINOPS_TRACE_CONTENT): the answer is already redacted.
+            span.set_attribute("output.value", response.answer)
 
     def _invoke(
         self, action: str, value: Any, config: dict[str, Any], context: RunContext
     ) -> AgentResponse:
         with start_span("finops.request", self._root_attributes(action, context)) as span:
+            if content_enabled() and isinstance(value, dict):
+                span.set_attribute("input.value", value["request"]["question"])
             state = self._graph.invoke(value, config, context=context)
             response = self._response(state, context.request_id, context.thread_id)
             response = AgentResponse(
@@ -284,6 +313,75 @@ class AgentService:
             "evidence": self._deps.store.evidence_for(request_id),
             "audit": self._deps.store.audit_for(request_id),
         }
+
+    # ------------------------------------------------------------------- memory
+
+    def _own_memory(self, access_token: str) -> tuple[UserMemory, VerifiedIdentity]:
+        identity = self._verifier.verify(access_token)
+        if self._memory is None:
+            raise MemoryUnavailable()
+        return self._memory, identity
+
+    def memory(self, access_token: str) -> dict[str, Any]:
+        """Everything remembered about the caller. There is no way to read another user's."""
+        memory, identity = self._own_memory(access_token)
+        return memory.view(identity.user_id)
+
+    def set_preferences(
+        self,
+        access_token: str,
+        *,
+        default_project_id: str | None = None,
+        default_cost_basis: str | None = None,
+    ) -> dict[str, Any]:
+        """Save the caller's usual project and default cost basis (``None`` clears one).
+
+        A default project must be one the caller can see right now: it is looked
+        up through the query service with their token, like a project in a question.
+        """
+        memory, identity = self._own_memory(access_token)
+        request_id = f"req-{uuid.uuid4().hex[:12]}"
+        if default_project_id is not None:
+            # Raises NotAuthorized for a user with no access at all.
+            self._deps.directory.principal_for(identity)
+            outcome = self._deps.gateway.call(
+                "intake",
+                ToolCall(
+                    f"call-{uuid.uuid4().hex[:8]}", "resolve_project", {"text": default_project_id}
+                ),
+                Caller(access_token, identity.user_id, request_id),
+            )
+            candidates = outcome.payload.get("candidates", [])
+            if outcome.status != "ok" or not candidates:
+                # The same message whether the project does not exist or is out of scope.
+                raise PreferenceRejected(
+                    "That project was not found among the projects you can see."
+                )
+            default_project_id = candidates[0]["project_id"]
+        try:
+            preferences = Preferences(
+                default_project_id=default_project_id, default_cost_basis=default_cost_basis
+            )
+        except ValueError:
+            raise PreferenceRejected("That is not a valid preference.") from None
+        memory.set_preferences(identity.user_id, preferences)
+        self._deps.store.audit(
+            request_id,
+            identity.user_id,
+            "user",
+            "preferences_saved",
+            preferences.model_dump(mode="json"),
+        )
+        return memory.view(identity.user_id)
+
+    def forget(self, access_token: str) -> dict[str, Any]:
+        """Delete everything remembered about the caller."""
+        memory, identity = self._own_memory(access_token)
+        memory.forget(identity.user_id)
+        self._deps.store.audit(
+            f"req-{uuid.uuid4().hex[:12]}", identity.user_id, "user", "memory_deleted", {}
+        )
+        return memory.view(identity.user_id)
 
     def _may_read(self, identity: VerifiedIdentity, owner: str) -> bool:
         if identity.user_id == owner:

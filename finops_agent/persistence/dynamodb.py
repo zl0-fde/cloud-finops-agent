@@ -14,7 +14,6 @@ on a small key-value interface (``KeyValue``): ``DynamoKV`` is the real table,
 Single-table layout (``pk`` / ``sk``, one index ``gsi1`` on ``gsi1pk`` / ``gsi1sk``):
 
 - grant:    pk GRANT#<type>#<subject>, sk <sha of the grant>
-- setting:  pk USER#<user_id>,         sk SETTINGS
 - task:     pk TASK#<request_id>,      sk TASK;     gsi1 THREAD#<thread> / <created>#<id>
 - evidence: pk REQ#<request_id>,       sk EVIDENCE#<seq>
 - audit:    pk REQ#<request_id>,       sk AUDIT#<seq>
@@ -186,13 +185,6 @@ class DynamoStore:
                 )
         return rows
 
-    def set_default_cost_basis(self, user_id: str, cost_basis: str | None) -> None:
-        self.kv.put({"pk": f"USER#{user_id}", "sk": "SETTINGS", "default_cost_basis": cost_basis})
-
-    def default_cost_basis(self, user_id: str) -> str | None:
-        item = self.kv.get(f"USER#{user_id}", "SETTINGS")
-        return item.get("default_cost_basis") if item else None
-
     # ------------------------------------------------------------------- tasks
 
     def save_task(
@@ -206,6 +198,7 @@ class DynamoStore:
         intent: str | None = None,
         answer: str | None = None,
         versions: dict[str, Any] | None = None,
+        project_id: str | None = None,
     ) -> None:
         now = _now()
         existing = self.kv.get(f"TASK#{request_id}", "TASK")
@@ -221,6 +214,7 @@ class DynamoStore:
                 "user_id": user_id,
                 "status": status,
                 "intent": intent,
+                "project_id": project_id,
                 "question": question,
                 "answer": answer,
                 "versions": _dumps(versions or {}),
@@ -231,7 +225,16 @@ class DynamoStore:
 
     @staticmethod
     def _task(item: dict[str, Any]) -> dict[str, Any]:
-        keys = ("request_id", "thread_id", "user_id", "status", "intent", "question", "answer")
+        keys = (
+            "request_id",
+            "thread_id",
+            "user_id",
+            "status",
+            "intent",
+            "project_id",
+            "question",
+            "answer",
+        )
         task = {key: item.get(key) for key in keys}
         task.update(
             versions=json.loads(item["versions"]),

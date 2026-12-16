@@ -16,23 +16,12 @@ from pathlib import Path
 
 from finops_agent.evals.baseline import DEFAULT_BASELINE, load_baseline, write_baseline
 from finops_agent.evals.runner import run_all, summary_lines
-from finops_agent.synthetic.gold import GOLD_MODEL_VERSION, GoldConfig, build_gold
-
-
-def _gold_version(path: Path) -> str | None:
-    """The generator version recorded in a Gold file; None if there is no readable file."""
-    if not path.exists():
-        return None
-    import duckdb
-
-    try:
-        with duckdb.connect(str(path), read_only=True) as con:
-            row = con.execute(
-                "SELECT max(gold_model_version) FROM gold.gold_publications"
-            ).fetchone()
-    except duckdb.Error:
-        return "unreadable"
-    return row[0] if row and row[0] else "unknown"
+from finops_agent.synthetic.gold import (
+    GOLD_MODEL_VERSION,
+    GoldConfig,
+    build_gold,
+    gold_version,
+)
 
 
 def main() -> int:
@@ -46,7 +35,7 @@ def main() -> int:
     parser.add_argument("--write-baseline", type=Path, default=None)
     parser.add_argument("--baseline-note", default="")
     options = parser.parse_args()
-    found = _gold_version(options.gold)
+    found = gold_version(options.gold)
     if found != GOLD_MODEL_VERSION:
         # A file from an older generator would fail questions about newer scenarios.
         if found is not None:

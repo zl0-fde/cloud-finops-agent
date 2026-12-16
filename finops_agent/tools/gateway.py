@@ -308,6 +308,7 @@ class ToolGateway:
                 "agent.role": role,
                 "request_id": caller.request_id,
                 "tool.arguments": call.arguments,
+                "openinference.span.kind": "TOOL",
             },
             parent=parent,
         ) as span:

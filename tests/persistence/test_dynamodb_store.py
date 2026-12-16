@@ -57,18 +57,14 @@ def test_evidence_and_audit_are_kept_per_request(store):
     assert events[0]["detail"] == {"tool": "query_cost", "token": "[redacted]"}
 
 
-def test_grants_and_settings(store):
+def test_grants(store):
     store.grant("user", "u-1", role="manager", project_ids=("PRJ-0101",))
     store.grant("group", "g-1", all_data=True)
-    store.set_default_cost_basis("u-1", "billed_cost")
     rows = store.grants_for("u-1", ("g-1",))
     assert [(r["subject_type"], r["all_data"], r["project_ids"]) for r in rows] == [
         ("user", False, ("PRJ-0101",)),
         ("group", True, ()),
     ]
-    assert (
-        store.default_cost_basis("u-1") == "billed_cost" and store.default_cost_basis("u-2") is None
-    )
     with pytest.raises(ValueError):
         store.grant("role", "x")
 

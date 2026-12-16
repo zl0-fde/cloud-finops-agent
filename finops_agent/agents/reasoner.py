@@ -141,6 +141,8 @@ DEFAULT_ASSIGNMENT: dict[str, str] = {
     "optimization": "sonnet",
     "policy": "sonnet",
     "supervisor": "sonnet",
+    # The daily summary of a user's past questions (finops_agent.memory.summarise).
+    "memory_summary": "haiku",
 }
 
 
@@ -240,6 +242,8 @@ def structured_call(
                 "model.role": record["role"],
                 "model.id": model.model_id,
                 "model.task": task,
+                "openinference.span.kind": "LLM",
+                "llm.model_name": model.model_id,
             },
         ) as span:
             try:
@@ -268,6 +272,8 @@ def structured_call(
                     "model.error": record.get("error"),
                     "model.input_tokens": record.get("input_tokens", 0),
                     "model.output_tokens": record.get("output_tokens", 0),
+                    "llm.token_count.prompt": record.get("input_tokens", 0),
+                    "llm.token_count.completion": record.get("output_tokens", 0),
                     "elapsed_ms": record["elapsed_ms"],
                 },
             )
