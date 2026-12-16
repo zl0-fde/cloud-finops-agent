@@ -31,6 +31,11 @@ concurrency:
 env:
   RUFF_VERSION: "0.15.13"
   PYTHON_VERSION: "3.11"
+  # Official Docker Hub library images, pulled from their public mirror on AWS:
+  # anonymous pulls from Docker Hub on shared runners hit its rate limit (429).
+  POSTGRES_IMAGE: public.ecr.aws/docker/library/postgres:16-alpine
+  PYTHON_IMAGE: public.ecr.aws/docker/library/python:3.11-slim
+  NODE_IMAGE: public.ecr.aws/docker/library/node:22-slim
 
 jobs:
   lint:
@@ -75,7 +80,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: finops
           POSTGRES_PASSWORD: finops
