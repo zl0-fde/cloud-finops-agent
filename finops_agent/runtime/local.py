@@ -85,6 +85,15 @@ class LocalRuntime:
                 results[name] = False
         return results
 
+    def freshness(self) -> list[dict[str, Any]]:
+        """How recent each source's cost data is, against its publication deadline."""
+        if self.gold_path is None:
+            return []
+        from finops_agent.observability.freshness import data_freshness
+        from finops_agent.query_service.periods import business_today
+
+        return data_freshness(self.gold_path, business_today(self.clock()))
+
     def _executor_ready(self) -> bool:
         if self.gold_path is None:
             return True

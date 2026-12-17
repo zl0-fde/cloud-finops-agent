@@ -60,3 +60,11 @@ groups:
         labels: {severity: ticket}
         annotations:
           summary: More than 5% of requests ended as failed (the task completion target is 95%).
+
+      - alert: FinopsCostDataLate
+        # A source's month was not published by its deadline (FINOPS_PUBLISH_DEADLINE_DAY).
+        expr: max by (provider) (finops_data_months_behind) > 0
+        for: 6h
+        labels: {severity: ticket}
+        annotations:
+          summary: "Cost data for {{ $labels.provider }} is behind its publication deadline."

@@ -13,6 +13,8 @@ Never a user id, a question or an amount.
   token use per model.
 - ``finops_model_cost_usd_total{model}``: estimated spend, only for models with a
   price in ``FINOPS_MODEL_PRICES``.
+- ``finops_data_months_behind{provider}``: cost data published later than its
+  deadline (``observability/freshness.py``); alert when above 0.
 - ``finops_rate_limited_total{reason}``: requests refused by the rate limit or the
   daily token budget.
 
@@ -28,7 +30,7 @@ import os
 import threading
 from typing import Any
 
-from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest
+from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from prometheus_client.exposition import CONTENT_TYPE_LATEST
 
 SIMPLE_INTENTS = frozenset({"simple_lookup", "policy_question", "out_of_scope"})
@@ -103,6 +105,12 @@ class Metrics:
             "finops_model_cost_usd_total",
             "Estimated model spend in USD, for models with a configured price",
             ["model"],
+            registry=self.registry,
+        )
+        self.data_months_behind = Gauge(
+            "finops_data_months_behind",
+            "How many months a source's published cost data is behind its deadline",
+            ["provider"],
             registry=self.registry,
         )
         self.rate_limited = Counter(

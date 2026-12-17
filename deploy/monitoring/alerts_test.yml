@@ -58,3 +58,17 @@ tests:
           - exp_labels: {severity: page, job: finops-api}
             exp_annotations:
               summary: The FinOps Agent API is not answering /metrics.
+  - name: late cost data
+    interval: 1m
+    input_series:
+      - series: 'finops_data_months_behind{provider="AZURE"}'
+        values: '1x500'
+      - series: 'finops_data_months_behind{provider="AWS"}'
+        values: '0x500'
+    alert_rule_test:
+      - eval_time: 7h
+        alertname: FinopsCostDataLate
+        exp_alerts:
+          - exp_labels: {severity: ticket, provider: AZURE}
+            exp_annotations:
+              summary: "Cost data for AZURE is behind its publication deadline."

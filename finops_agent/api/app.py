@@ -123,6 +123,17 @@ Token = Annotated[str, Depends(_bearer)]
 Agent = Annotated[AgentService, Depends(_service)]
 
 
+def _freshness(runtime: Any) -> list[dict[str, Any]] | None:
+    check = getattr(runtime, "freshness", None)
+    if check is None:
+        return None
+    try:
+        return check()
+    except Exception:
+        _access_log.warning("data freshness could not be read")
+        return None
+
+
 def _sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
@@ -233,16 +244,21 @@ def create_app(
     @app.get("/readyz")
     def readyz(request: Request) -> JSONResponse:
         """Whether every dependency answers: database, checkpoints, memory, data, index."""
-        checker = getattr(request.app.state.runtime, "ready", None)
+        runtime = request.app.state.runtime
+        checker = getattr(runtime, "ready", None)
         checks = checker() if checker else {}
         ready = all(checks.values())
-        return JSONResponse(
-            status_code=200 if ready else 503,
-            content={"status": "ready" if ready else "not_ready", "checks": checks},
-        )
+        content: dict[str, Any] = {"status": "ready" if ready else "not_ready", "checks": checks}
+        # Late cost data is reported, but does not make the service unready.
+        freshness = _freshness(runtime)
+        if freshness is not None:
+            content["data_freshness"] = freshness
+        return JSONResponse(status_code=200 if ready else 503, content=content)
 
     @app.get("/metrics", include_in_schema=False)
-    def metrics_endpoint() -> Response:
+    def metrics_endpoint(request: Request) -> Response:
+        for row in _freshness(request.app.state.runtime) or []:
+            metrics().data_months_behind.labels(row["provider"]).set(row["months_behind"])
         return Response(metrics().exposition(), media_type=CONTENT_TYPE)
 
     sign_in = auth_config or {"mode": "demo" if demo_login else "none"}
