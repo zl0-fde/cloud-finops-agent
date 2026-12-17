@@ -29,6 +29,11 @@ x-app: &app
 
 x-app-environment: &app-environment
   FINOPS_LOG_FORMAT: json
+  # Jira instead of the stand-in ticketing system (put the token in .env, never here).
+  FINOPS_JIRA_URL: ${FINOPS_JIRA_URL:-}
+  FINOPS_JIRA_PROJECT: ${FINOPS_JIRA_PROJECT:-}
+  FINOPS_JIRA_USER: ${FINOPS_JIRA_USER:-}
+  FINOPS_JIRA_TOKEN: ${FINOPS_JIRA_TOKEN:-}
   FINOPS_MODEL_PRICES: ${FINOPS_MODEL_PRICES:-}
   # One URL for the business tables, the checkpoints and the long-term memory.
   # If you change the password to one with special characters, percent-encode it here.

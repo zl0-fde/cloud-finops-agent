@@ -17,6 +17,7 @@ from pydantic import Field
 from finops_agent.contracts.proposal import TicketResult
 from finops_agent.identity.directory import CallerAuthenticator, NotAuthorized
 from finops_agent.identity.tokens import InvalidToken
+from finops_agent.ticketing.jira import TicketingUnavailable
 from finops_agent.ticketing.tracker import TicketTracker
 from finops_agent.tools.context import AUTHORIZATION_META, meta_value
 
@@ -61,14 +62,17 @@ def build_ticketing_server(tracker: TicketTracker, authenticator: CallerAuthenti
             return TicketResult(status="error", error_code="throttled", message="Rate limited")
         if fault == "timeout_before_commit":
             return TicketResult(status="error", error_code="timeout", message="No reply in time")
-        ticket, created = tracker.create_or_get(
-            proposal_id=proposal_id,
-            project_id=project_id,
-            summary=summary,
-            description=description,
-            assignee=assignee,
-            reporter=principal.user_id,
-        )
+        try:
+            ticket, created = tracker.create_or_get(
+                proposal_id=proposal_id,
+                project_id=project_id,
+                summary=summary,
+                description=description,
+                assignee=assignee,
+                reporter=principal.user_id,
+            )
+        except TicketingUnavailable as exc:
+            return TicketResult(status="error", error_code=exc.code, message=str(exc))
         if fault == "timeout_after_commit":
             # The ticket is stored but the caller never hears so: the case the
             # status lookup below exists for.
@@ -98,7 +102,10 @@ def build_ticketing_server(tracker: TicketTracker, authenticator: CallerAuthenti
             return TicketResult(status="denied", error_code="unauthenticated", message=str(exc))
         except NotAuthorized as exc:
             return TicketResult(status="denied", error_code="not_authorized", message=str(exc))
-        ticket = tracker.by_proposal(proposal_id)
+        try:
+            ticket = tracker.by_proposal(proposal_id)
+        except TicketingUnavailable as exc:
+            return TicketResult(status="error", error_code=exc.code, message=str(exc))
         if ticket is None or ticket.reporter != principal.user_id:
             return TicketResult(status="no_data", message="No ticket for this proposal")
         return TicketResult(
