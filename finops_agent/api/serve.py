@@ -231,8 +231,12 @@ def main() -> None:
 
     configure_logging()
     settings = ServeSettings.from_env()
+    workers = max(1, int(os.environ.get("FINOPS_WORKERS") or 1))
     uvicorn.run(
-        create_served_app(),
+        # Several workers need an import string; each builds its own app and runtime.
+        "finops_agent.api.serve:create_served_app" if workers > 1 else create_served_app(),
+        factory=workers > 1,
+        workers=workers,
         host=settings.host,
         port=settings.port,
         log_config=None,

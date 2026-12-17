@@ -19,7 +19,9 @@ the offline evaluation need neither the packages nor a server.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -79,6 +81,36 @@ def _postgres_pool(url: str) -> Any:
     )
 
 
+_SETUP_LOCK = 0x4C47534554  # "LGSET"
+
+
+@contextmanager
+def _one_at_a_time(pool: Any, timeout_seconds: float = 300.0) -> Iterator[None]:
+    """Hold a Postgres advisory lock while LangGraph creates or upgrades its tables.
+
+    Several workers starting together on a new database would otherwise race in
+    ``setup()`` (both insert the same migration row). The lock is *tried* in a
+    loop rather than waited for: ``setup()`` runs ``CREATE INDEX CONCURRENTLY``,
+    which waits for every open transaction, and a worker blocked in
+    ``pg_advisory_lock`` is one, so a blocking wait deadlocks (seen in a load test).
+    """
+    deadline = time.monotonic() + timeout_seconds
+    with pool.connection() as connection:
+        while True:
+            row = connection.execute(
+                "SELECT pg_try_advisory_lock(%s) AS ok", (_SETUP_LOCK,)
+            ).fetchone()
+            if row and (row["ok"] if isinstance(row, dict) else row[0]):
+                break
+            if time.monotonic() > deadline:
+                raise TimeoutError("Another worker has been setting up the database for too long")
+            time.sleep(0.2)
+        try:
+            yield
+        finally:
+            connection.execute("SELECT pg_advisory_unlock(%s)", (_SETUP_LOCK,))
+
+
 def open_persistence(
     store_url: str | Path | None = None,
     *,
@@ -110,8 +142,10 @@ def open_persistence(
     if is_postgres_url(checkpoint_target):
         from langgraph.checkpoint.postgres import PostgresSaver
 
-        checkpointer: Any = PostgresSaver(pool_for(str(checkpoint_target)))
-        checkpointer.setup()
+        pool = pool_for(str(checkpoint_target))
+        checkpointer: Any = PostgresSaver(pool)
+        with _one_at_a_time(pool):
+            checkpointer.setup()
     else:
         from langgraph.checkpoint.sqlite import SqliteSaver
 
@@ -124,8 +158,10 @@ def open_persistence(
     if is_postgres_url(memory_target):
         from langgraph.store.postgres import PostgresStore
 
-        memory: Any = PostgresStore(pool_for(str(memory_target)))
-        memory.setup()
+        pool = pool_for(str(memory_target))
+        memory: Any = PostgresStore(pool)
+        with _one_at_a_time(pool):
+            memory.setup()
     elif memory_target is not None:
         from langgraph.store.sqlite import SqliteStore
 

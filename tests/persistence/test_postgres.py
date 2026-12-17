@@ -128,3 +128,24 @@ def test_a_clarification_resumes_and_memory_is_used_on_postgres(gold_path, datab
         assert after.service.memory(token)["preferences"]["default_project_id"] == (
             COST_BASIS.project_id
         )
+
+
+def test_workers_starting_together_on_a_new_database_do_not_race(database):
+    """Seen in a load test: four workers on a fresh database failed in LangGraph's
+    own setup(), each inserting the same migration row."""
+    import threading
+
+    errors: list[BaseException] = []
+
+    def start():
+        try:
+            open_persistence(database).close()
+        except BaseException as exc:  # noqa: BLE001 - collected for the assertion
+            errors.append(exc)
+
+    threads = [threading.Thread(target=start) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []

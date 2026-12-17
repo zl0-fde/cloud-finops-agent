@@ -85,6 +85,8 @@ services:
       FINOPS_OIDC_JWKS_URL: ${FINOPS_OIDC_JWKS_URL:-}
       FINOPS_JWT_USER_CLAIM: ${FINOPS_JWT_USER_CLAIM:-}
       FINOPS_JWT_GROUPS_CLAIM: ${FINOPS_JWT_GROUPS_CLAIM:-}
+      # Worker processes: one serves about 5 requests a second (the agent is synchronous).
+      FINOPS_WORKERS: ${FINOPS_WORKERS:-2}
       # A rate limit shared by every worker and replica; per process when empty.
       FINOPS_REDIS_URL: ${FINOPS_REDIS_URL:-}
     volumes:
