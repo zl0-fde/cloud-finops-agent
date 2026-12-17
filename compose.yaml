@@ -1,0 +1,168 @@
+# The personal edition on one machine: API (serving the React UI) + Postgres.
+#
+#   docker compose up --build          # http://127.0.0.1:8000 (UI), /healthz (API health)
+#
+# With no .env file it runs offline: scripted models, synthetic data, no cost.
+# To use real Claude models, put this in a file named .env next to this one
+# (it is git-ignored; never commit it):
+#
+#   FINOPS_MODEL_PROVIDER=anthropic
+#   ANTHROPIC_API_KEY=...
+#
+# Optional extras:
+#   docker compose --profile observability up     # adds Phoenix at http://127.0.0.1:6006
+#   docker compose run --rm memory-summary        # the daily memory job (put it in cron)
+#
+# Ports are bound to 127.0.0.1: nothing is reachable from another machine. To put
+# it on the internet, add deploy/compose.public.yaml (HTTPS and a password).
+
+name: finops-agent
+
+x-app: &app
+  build:
+    context: .
+    args:
+      PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.11-slim}
+      NODE_IMAGE: ${NODE_IMAGE:-node:22-slim}
+  image: finops-agent:local
+  restart: unless-stopped
+
+x-app-environment: &app-environment
+  FINOPS_LOG_FORMAT: json
+  FINOPS_MODEL_PRICES: ${FINOPS_MODEL_PRICES:-}
+  # One URL for the business tables, the checkpoints and the long-term memory.
+  # If you change the password to one with special characters, percent-encode it here.
+  FINOPS_STORE_URL: postgresql://finops:${POSTGRES_PASSWORD:-finops-local-only}@postgres:5432/finops
+  FINOPS_MODEL_PROVIDER: ${FINOPS_MODEL_PROVIDER:-scripted}
+  FINOPS_SONNET_MODEL_ID: ${FINOPS_SONNET_MODEL_ID:-}
+  FINOPS_HAIKU_MODEL_ID: ${FINOPS_HAIKU_MODEL_ID:-}
+  FINOPS_MODEL_EFFORT: ${FINOPS_MODEL_EFFORT:-low}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  # "Today" for the synthetic data, whose last closed month is May 2026.
+  FINOPS_AS_OF: ${FINOPS_AS_OF:-2026-06-22}
+  FINOPS_OTLP_ENDPOINT: ${FINOPS_OTLP_ENDPOINT:-}
+  FINOPS_TRACE_CONTENT: ${FINOPS_TRACE_CONTENT:-}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: finops
+      # Only reachable inside this compose network (no port is published).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finops-local-only}
+      POSTGRES_DB: finops
+    volumes:
+      # Checkpoints, drafts waiting for review and memory live here, not in the
+      # API container: rebuilding or restarting the API loses nothing.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finops -d finops"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-environment
+      # Password-less sign-in as a preset demo user. Keep it behind a password
+      # when the stack is public (deploy/compose.public.yaml does that).
+      FINOPS_DEMO_LOGIN: ${FINOPS_DEMO_LOGIN:-1}
+      # Demo mode: the token signing key, kept on a volume so a restart or a new
+      # image does not sign everybody out. Unused with an identity provider.
+      FINOPS_SIGNING_KEY_PATH: /data/keys/signing.pem
+      # Sign in through your organisation instead of demo users (then set
+      # FINOPS_DEMO_LOGIN=0). See finops_agent/api/serve.py.
+      FINOPS_OIDC_ISSUER: ${FINOPS_OIDC_ISSUER:-}
+      FINOPS_OIDC_CLIENT_ID: ${FINOPS_OIDC_CLIENT_ID:-}
+      FINOPS_OIDC_AUDIENCE: ${FINOPS_OIDC_AUDIENCE:-}
+      FINOPS_OIDC_JWKS_URL: ${FINOPS_OIDC_JWKS_URL:-}
+      FINOPS_JWT_USER_CLAIM: ${FINOPS_JWT_USER_CLAIM:-}
+      FINOPS_JWT_GROUPS_CLAIM: ${FINOPS_JWT_GROUPS_CLAIM:-}
+    volumes:
+      - appdata:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FINOPS_API_PORT:-8000}:8000"
+
+  # Run once a day from the host's cron:
+  #   15 2 * * *  cd /path/to/repo && docker compose run --rm memory-summary
+  memory-summary:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.memory
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # The daily quality check (5 % sample + every high-risk proposal), from cron:
+  #   45 2 * * *  cd /path/to/repo && docker compose run --rm quality-sample
+  quality-sample:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.evals.sampling
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # Nightly backup of the database, from the host's cron:
+  #   30 2 * * *  cd /path/to/repo && docker compose run --rm backup
+  backup:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: "no"
+    profiles: ["jobs"]
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      DATABASE_URL: postgresql://finops:${POSTGRES_PASSWORD:-finops-local-only}@postgres:5432/finops
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Metrics and the alerts of the spec (tool failures, latency). Start with:
+  #   docker compose --profile monitoring up -d     -> http://127.0.0.1:9090/alerts
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:-quay.io/prometheus/prometheus:v3.5.0}
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  # Traces, latency and token counts. Start with:
+  #   FINOPS_OTLP_ENDPOINT=http://phoenix:6006/v1/traces docker compose --profile observability up
+  phoenix:
+    image: ${PHOENIX_IMAGE:-arizephoenix/phoenix:latest}
+    restart: unless-stopped
+    profiles: ["observability"]
+    environment:
+      PHOENIX_WORKING_DIR: /data
+    volumes:
+      - phoenixdata:/data
+    ports:
+      - "127.0.0.1:6006:6006"
+
+volumes:
+  pgdata:
+  appdata:
+  promdata:
+  phoenixdata:

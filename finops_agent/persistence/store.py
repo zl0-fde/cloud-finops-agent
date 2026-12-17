@@ -1,8 +1,10 @@
-"""Durable records: access grants, user settings, tasks, evidence, audit and proposals.
+"""Durable records: access grants, tasks, evidence, audit and proposals.
 
 SQLite by default; any SQLAlchemy URL works, so the same tables run on the
-local PostgreSQL service or on RDS. LangGraph checkpoints are stored separately
-by the checkpointer.
+PostgreSQL container of the personal edition or on RDS. LangGraph checkpoints
+are stored separately by the checkpointer, and what is remembered about a user
+across sessions (preferences, frequent topics) lives in the LangGraph Store,
+see ``finops_agent/memory``.
 """
 
 from __future__ import annotations
@@ -41,12 +43,10 @@ access_grants = Table(
     Column("project_ids", Text, nullable=False, default="[]"),
 )
 
-user_settings = Table(
-    "user_settings",
-    metadata,
-    Column("user_id", String(128), primary_key=True),
-    Column("default_cost_basis", String(32)),
-)
+# Until 2026-12 a user's default cost basis was kept in this table. It now lives
+# with the rest of the user's preferences in the LangGraph Store; the table is
+# only read once, by ``finops_agent.memory.migrate``, and then dropped.
+LEGACY_USER_SETTINGS = "user_settings"
 
 tasks = Table(
     "tasks",
@@ -56,6 +56,9 @@ tasks = Table(
     Column("user_id", String(128), nullable=False, index=True),
     Column("status", String(32), nullable=False),
     Column("intent", String(32)),
+    # The project the question was resolved to, if any. Only the id: the daily
+    # memory summary reads it to see which projects a user keeps asking about.
+    Column("project_id", String(64)),
     Column("question", Text, nullable=False),
     Column("answer", Text),
     Column("versions", Text, nullable=False, default="{}"),
@@ -103,6 +106,49 @@ proposals = Table(
     Column("updated_at", String(40), nullable=False),
 )
 
+# Answers a person checks after the fact (finops_agent/evals/sampling.py).
+quality_reviews = Table(
+    "quality_reviews",
+    metadata,
+    Column("request_id", String(64), primary_key=True),
+    Column("user_id", String(128), nullable=False),
+    Column("reason", String(16), nullable=False),  # sample | high_risk
+    Column("selected_on", String(10), nullable=False),
+    Column("status", String(16), nullable=False, index=True),  # pending | correct | incorrect
+    Column("reviewer", String(128)),
+    Column("note", Text),
+    Column("reviewed_at", String(40)),
+)
+
+# Model use per user per day (UTC), for the daily token budget. Counts only.
+user_daily_usage = Table(
+    "user_daily_usage",
+    metadata,
+    Column("user_id", String(128), primary_key=True),
+    Column("day", String(10), primary_key=True),  # YYYY-MM-DD, UTC
+    Column("requests", Integer, nullable=False, default=0),
+    Column("input_tokens", Integer, nullable=False, default=0),
+    Column("output_tokens", Integer, nullable=False, default=0),
+)
+
+# Charts read from documents that code could not verify: they stay out of the
+# index until a person approves them (finops_agent/retrieval_service/charts.py).
+chart_reviews = Table(
+    "chart_reviews",
+    metadata,
+    Column("chart_id", String(160), primary_key=True),
+    Column("document_id", String(64), nullable=False, index=True),
+    Column("version", String(32), nullable=False),
+    Column("page", Integer, nullable=False),
+    Column("status", String(16), nullable=False),  # needs_review | approved | rejected
+    Column("description", Text),
+    Column("reasons", Text, nullable=False, default="[]"),
+    Column("reader", String(120), nullable=False, default=""),
+    Column("reviewed_by", String(128)),
+    Column("note", Text),
+    Column("updated_at", String(40), nullable=False),
+)
+
 _SENSITIVE_KEY = re.compile(r"token|authorization|secret|password|api[_-]?key|credential", re.I)
 _REDACTED = "[redacted]"
 
@@ -132,19 +178,41 @@ def create_store_engine(url: str | Path | None = None) -> Engine:
             connect_args={"check_same_thread": False},
             poolclass=StaticPool,
         )
-    text = str(url)
-    if "://" not in text:
-        Path(text).parent.mkdir(parents=True, exist_ok=True)
-        text = f"sqlite:///{Path(text).as_posix()}"
-    if text.startswith("sqlite"):
-        return create_engine(text, future=True, connect_args={"check_same_thread": False})
-    return create_engine(text, future=True)
+    address = str(url)
+    if "://" not in address:
+        Path(address).parent.mkdir(parents=True, exist_ok=True)
+        address = f"sqlite:///{Path(address).as_posix()}"
+    if address.startswith("sqlite"):
+        return create_engine(address, future=True, connect_args={"check_same_thread": False})
+    # pool_pre_ping: a connection the database closed while the service was idle
+    # (a restarted Postgres container) is replaced instead of failing a request.
+    return create_engine(sqlalchemy_url(address), future=True, pool_pre_ping=True)
+
+
+def sqlalchemy_url(url: str) -> str:
+    """A PostgreSQL URL in the form SQLAlchemy needs for the psycopg 3 driver.
+
+    One URL is given for the whole service (``postgresql://user@host/db``); the
+    checkpointer and the memory store use it as is, SQLAlchemy needs the driver named.
+    """
+    for scheme in ("postgresql://", "postgres://"):
+        if url.startswith(scheme):
+            return "postgresql+psycopg://" + url[len(scheme) :]
+    return url
+
+
+def is_postgres_url(url: str | Path | None) -> bool:
+    return str(url or "").startswith(("postgresql://", "postgres://", "postgresql+"))
 
 
 class Store:
     def __init__(self, engine: Engine | None = None) -> None:
         self.engine = engine or create_store_engine()
-        metadata.create_all(self.engine)
+        # The schema is owned by the migrations, not by create_all: an existing
+        # database is upgraded in place, a new one is built step by step.
+        from finops_agent.persistence.migrate import upgrade
+
+        upgrade(self.engine)
 
     # ------------------------------------------------------------------ access
 
@@ -158,19 +226,45 @@ class Store:
         department_codes: tuple[str, ...] = (),
         project_ids: tuple[str, ...] = (),
     ) -> None:
+        """Add a grant. Adding the same grant again changes nothing.
+
+        The demo grants are seeded at every start-up; on a database that outlives
+        the process (a file, Postgres) they would otherwise pile up, one copy per start.
+        """
+        if subject_type not in ("user", "group"):
+            raise ValueError("subject_type must be 'user' or 'group'")
+        values = {
+            "subject_type": subject_type,
+            "subject": subject,
+            "role": role,
+            "all_data": all_data,
+            "department_codes": json.dumps(list(department_codes)),
+            "project_ids": json.dumps(list(project_ids)),
+        }
+        with self.engine.begin() as connection:
+            same = select(access_grants.c.id).where(
+                access_grants.c.subject_type == subject_type,
+                access_grants.c.subject == subject,
+                access_grants.c.role.is_(None) if role is None else access_grants.c.role == role,
+                access_grants.c.all_data == all_data,
+                access_grants.c.department_codes == values["department_codes"],
+                access_grants.c.project_ids == values["project_ids"],
+            )
+            if connection.execute(same).first() is None:
+                connection.execute(access_grants.insert().values(**values))
+
+    def revoke(self, subject_type: str, subject: str) -> int:
+        """Remove every grant of one user or group. Returns how many were removed."""
         if subject_type not in ("user", "group"):
             raise ValueError("subject_type must be 'user' or 'group'")
         with self.engine.begin() as connection:
-            connection.execute(
-                access_grants.insert().values(
-                    subject_type=subject_type,
-                    subject=subject,
-                    role=role,
-                    all_data=all_data,
-                    department_codes=json.dumps(list(department_codes)),
-                    project_ids=json.dumps(list(project_ids)),
+            result = connection.execute(
+                access_grants.delete().where(
+                    access_grants.c.subject_type == subject_type,
+                    access_grants.c.subject == subject,
                 )
             )
+        return int(result.rowcount or 0)
 
     def grants_for(self, user_id: str, groups: tuple[str, ...]) -> list[dict[str, Any]]:
         subjects = [("user", user_id), *(("group", group) for group in groups)]
@@ -193,18 +287,6 @@ class Store:
                     )
         return rows
 
-    def set_default_cost_basis(self, user_id: str, cost_basis: str | None) -> None:
-        with self.engine.begin() as connection:
-            connection.execute(user_settings.delete().where(user_settings.c.user_id == user_id))
-            connection.execute(
-                user_settings.insert().values(user_id=user_id, default_cost_basis=cost_basis)
-            )
-
-    def default_cost_basis(self, user_id: str) -> str | None:
-        query = select(user_settings.c.default_cost_basis).where(user_settings.c.user_id == user_id)
-        with self.engine.connect() as connection:
-            return connection.execute(query).scalar_one_or_none()
-
     # ------------------------------------------------------------------- tasks
 
     def save_task(
@@ -218,6 +300,7 @@ class Store:
         intent: str | None = None,
         answer: str | None = None,
         versions: dict[str, Any] | None = None,
+        project_id: str | None = None,
     ) -> None:
         now = _now()
         with self.engine.begin() as connection:
@@ -229,6 +312,7 @@ class Store:
                 "user_id": user_id,
                 "status": status,
                 "intent": intent,
+                "project_id": project_id,
                 "question": question,
                 "answer": answer,
                 "versions": json.dumps(versions or {}, sort_keys=True),
@@ -265,6 +349,37 @@ class Store:
         with self.engine.connect() as connection:
             request_id = connection.execute(query).scalars().first()
         return self.get_task(request_id) if request_id else None
+
+    def questions_since(self, since: str, until: str | None = None) -> dict[str, list[dict]]:
+        """Each user's questions created in ``[since, until)``, oldest first.
+
+        ``since`` and ``until`` are ISO timestamps in UTC, compared as text with
+        ``created_at`` (written in the same format). Only what the daily memory
+        summary needs is returned: the redacted question, its intent, the project
+        it was resolved to and when it was asked. Never an answer or an amount.
+        """
+        query = select(
+            tasks.c.user_id,
+            tasks.c.question,
+            tasks.c.intent,
+            tasks.c.project_id,
+            tasks.c.created_at,
+        ).where(tasks.c.created_at >= since)
+        if until is not None:
+            query = query.where(tasks.c.created_at < until)
+        by_user: dict[str, list[dict]] = {}
+        with self.engine.connect() as connection:
+            rows = connection.execute(query.order_by(tasks.c.created_at, tasks.c.request_id))
+            for row in rows.mappings():
+                by_user.setdefault(row["user_id"], []).append(
+                    {
+                        "question": row["question"],
+                        "intent": row["intent"],
+                        "project_id": row["project_id"],
+                        "asked_at": row["created_at"],
+                    }
+                )
+        return by_user
 
     # ---------------------------------------------------------------- evidence
 
@@ -442,3 +557,195 @@ class Store:
                 .all()
             )
         return [proposal for proposal in map(self.get_proposal, ids) if proposal]
+
+    # ------------------------------------------------------------ chart reviews
+
+    def queue_chart(
+        self,
+        *,
+        chart_id: str,
+        document_id: str,
+        version: str,
+        page: int,
+        description: dict[str, Any] | None,
+        reasons: list[str],
+        reader: str,
+    ) -> None:
+        """Put a chart in front of a person. A decision already taken is kept."""
+        with self.engine.begin() as connection:
+            existing = connection.execute(
+                select(chart_reviews.c.status).where(chart_reviews.c.chart_id == chart_id)
+            ).scalar_one_or_none()
+            if existing in ("approved", "rejected"):
+                return
+            values = {
+                "document_id": document_id,
+                "version": version,
+                "page": page,
+                "status": "needs_review",
+                "description": json.dumps(description) if description is not None else None,
+                "reasons": json.dumps(reasons),
+                "reader": reader,
+                "updated_at": _now(),
+            }
+            if existing is None:
+                connection.execute(chart_reviews.insert().values(chart_id=chart_id, **values))
+            else:
+                connection.execute(
+                    chart_reviews.update()
+                    .where(chart_reviews.c.chart_id == chart_id)
+                    .values(**values)
+                )
+
+    def chart_reviews(self, status: str | None = None) -> list[dict[str, Any]]:
+        query = select(chart_reviews).order_by(chart_reviews.c.document_id, chart_reviews.c.page)
+        if status:
+            query = query.where(chart_reviews.c.status == status)
+        with self.engine.connect() as connection:
+            return [
+                {
+                    **dict(row),
+                    "description": json.loads(row["description"]) if row["description"] else None,
+                    "reasons": json.loads(row["reasons"]),
+                }
+                for row in connection.execute(query).mappings()
+            ]
+
+    def decide_chart(
+        self, chart_id: str, *, approve: bool, reviewer: str, note: str = ""
+    ) -> dict[str, Any]:
+        """Approve or reject a queued chart. A chart without a readable description
+        cannot be approved: there is nothing checked to index."""
+        with self.engine.begin() as connection:
+            row = (
+                connection.execute(
+                    select(chart_reviews).where(chart_reviews.c.chart_id == chart_id)
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise KeyError(chart_id)
+            if approve and not row["description"]:
+                raise ValueError("This chart has no readable description to approve")
+            connection.execute(
+                chart_reviews.update()
+                .where(chart_reviews.c.chart_id == chart_id)
+                .values(
+                    status="approved" if approve else "rejected",
+                    reviewed_by=reviewer,
+                    note=note or None,
+                    updated_at=_now(),
+                )
+            )
+        (decided,) = [item for item in self.chart_reviews() if item["chart_id"] == chart_id]
+        return decided
+
+    # ------------------------------------------------------------- daily usage
+
+    def add_usage(
+        self, user_id: str, day: str, *, requests: int = 0, input_tokens: int = 0,
+        output_tokens: int = 0,
+    ) -> None:  # fmt: skip
+        """Add to one user's counters for one day. Safe when two workers add at once."""
+        from sqlalchemy.exc import IntegrityError
+
+        key = (user_daily_usage.c.user_id == user_id) & (user_daily_usage.c.day == day)
+        increment = {
+            "requests": user_daily_usage.c.requests + requests,
+            "input_tokens": user_daily_usage.c.input_tokens + input_tokens,
+            "output_tokens": user_daily_usage.c.output_tokens + output_tokens,
+        }
+        for _ in range(2):
+            with self.engine.begin() as connection:
+                if connection.execute(
+                    user_daily_usage.update().where(key).values(**increment)
+                ).rowcount:
+                    return
+                try:
+                    with connection.begin_nested():
+                        connection.execute(
+                            user_daily_usage.insert().values(
+                                user_id=user_id,
+                                day=day,
+                                requests=requests,
+                                input_tokens=input_tokens,
+                                output_tokens=output_tokens,
+                            )  # fmt: skip
+                        )
+                    return
+                except IntegrityError:
+                    pass  # another worker inserted the row first: add to it instead
+
+    def usage_on(self, user_id: str, day: str) -> dict[str, int]:
+        query = select(user_daily_usage).where(
+            (user_daily_usage.c.user_id == user_id) & (user_daily_usage.c.day == day)
+        )
+        with self.engine.connect() as connection:
+            row = connection.execute(query).mappings().first()
+        if row is None:
+            return {"requests": 0, "input_tokens": 0, "output_tokens": 0}
+        return {key: int(row[key]) for key in ("requests", "input_tokens", "output_tokens")}
+
+    # ---------------------------------------------------------- quality review
+
+    def tasks_between(self, since: str, until: str) -> list[dict[str, Any]]:
+        """Finished tasks created in ``[since, until)``: ids, status and intent only."""
+        query = (
+            select(tasks.c.request_id, tasks.c.user_id, tasks.c.status, tasks.c.intent)
+            .where(tasks.c.created_at >= since, tasks.c.created_at < until)
+            .order_by(tasks.c.created_at)
+        )
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(query).mappings()]
+
+    def proposals_between(self, since: str, until: str) -> list[dict[str, Any]]:
+        query = select(proposals.c.proposal_id).where(
+            proposals.c.created_at >= since, proposals.c.created_at < until
+        )
+        with self.engine.connect() as connection:
+            ids = connection.execute(query).scalars().all()
+        return [proposal for proposal in map(self.get_proposal, ids) if proposal]
+
+    def queue_review(self, request_id: str, user_id: str, reason: str, day: str) -> bool:
+        """Put an answer in the review queue once. Returns False if it is already there."""
+        from sqlalchemy.exc import IntegrityError
+
+        try:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    quality_reviews.insert().values(
+                        request_id=request_id,
+                        user_id=user_id,
+                        reason=reason,
+                        selected_on=day,
+                        status="pending",
+                    )  # fmt: skip
+                )
+        except IntegrityError:
+            return False
+        return True
+
+    def reviews(self, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        query = select(quality_reviews).order_by(
+            quality_reviews.c.selected_on.desc(), quality_reviews.c.request_id
+        )
+        if status:
+            query = query.where(quality_reviews.c.status == status)
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(query.limit(limit)).mappings()]
+
+    def decide_review(self, request_id: str, *, correct: bool, reviewer: str, note: str) -> None:
+        with self.engine.begin() as connection:
+            result = connection.execute(
+                quality_reviews.update()
+                .where(quality_reviews.c.request_id == request_id)
+                .values(
+                    status="correct" if correct else "incorrect",
+                    reviewer=reviewer,
+                    note=note or None,
+                    reviewed_at=_now(),
+                )
+            )
+        if not result.rowcount:
+            raise KeyError(request_id)

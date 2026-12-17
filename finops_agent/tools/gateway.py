@@ -26,6 +26,7 @@ from mcp.client.stdio import stdio_client
 from mcp.server.fastmcp import FastMCP
 from mcp.shared.memory import create_connected_server_and_client_session
 
+from finops_agent.observability.metrics import metrics
 from finops_agent.observability.tracing import (
     capture_context,
     mark_error,
@@ -295,6 +296,7 @@ class ToolGateway:
         outcomes = self._submit(run_all())
         for (role, _), outcome in zip(items, outcomes, strict=True):
             self._audit(role, outcome, caller)
+            metrics().record_tool(outcome.tool, outcome.status, outcome.category)
         return outcomes
 
     async def _traced_call(
@@ -308,6 +310,7 @@ class ToolGateway:
                 "agent.role": role,
                 "request_id": caller.request_id,
                 "tool.arguments": call.arguments,
+                "openinference.span.kind": "TOOL",
             },
             parent=parent,
         ) as span:

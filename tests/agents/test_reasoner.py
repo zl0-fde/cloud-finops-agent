@@ -185,6 +185,7 @@ def test_prompts_exist_for_every_task_and_keep_rules_out_of_the_model():
         "supervise",
         "optimization_tool",
         "combined_answer",
+        "summarise_topics",
     }
     assert "run side by side" in PROMPTS["supervise"]
     assert "Never present a blocked" in PROMPTS["combined_answer"]

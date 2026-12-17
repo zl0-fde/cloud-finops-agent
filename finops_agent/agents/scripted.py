@@ -84,6 +84,12 @@ _SMALL_WORDS = frozenset(
     "a an and are as at be by can do does for from how in is it must of on or the to was we "
     "what when which who will with".split()
 )
+_TOPIC_LABEL = {
+    "simple_lookup": "monthly cost lookup",
+    "cost_change": "month-over-month change",
+    "optimization": "optimization options",
+    "policy_question": "cost policy questions",
+}
 _FOLLOW_UP = re.compile(
     r"^(?:and|also|what about|how about|same)\b|\b(?:that|this|the same) project\b|\bit\b", re.I
 )
@@ -129,6 +135,7 @@ class ScriptedReasoner:
                 "supervise": self._supervise,
                 "optimization_tool": self._optimization_tool,
                 "combined_answer": self._combined_answer,
+                "summarise_topics": self._summarise_topics,
             }[task]
             text = json.dumps(handler(payload, fault))
         # Token counts are a rough size estimate, enough to exercise usage tracking.
@@ -207,6 +214,27 @@ class ScriptedReasoner:
                 if name and (len(name.split()) > 1 or pattern is not _NAMED_PROJECT[3]):
                     return name
         return None
+
+    # -------------------------------------------------------- summarise_topics
+
+    def _summarise_topics(self, payload: dict[str, Any], fault: str | None) -> dict[str, Any]:
+        """Topics by (intent, project), the most asked first, then the most recent."""
+        groups: dict[tuple[str, str | None], list[str]] = {}
+        for question in payload["questions"]:
+            key = (question.get("intent") or "", question.get("project_id"))
+            groups.setdefault(key, []).append(question["asked_on"])
+        ranked = sorted(groups.items(), key=lambda item: (len(item[1]), max(item[1])), reverse=True)
+        topics = [
+            {"topic": _TOPIC_LABEL.get(intent, "cost questions"), "project_id": project_id}
+            for (intent, project_id), _ in ranked
+            if intent != "out_of_scope"
+        ][: int(payload.get("max_topics") or 5)]
+        if fault == "includes_amount" and topics:
+            # What a model might do: carry a figure it saw into the summary.
+            topics[0]["topic"] = "why spend passed SGD 84,000.00"
+        if fault == "unknown_project" and topics:
+            topics[0]["project_id"] = "PRJ-9999"
+        return {"topics": topics}
 
     # ------------------------------------------------------------- choose_tool
 

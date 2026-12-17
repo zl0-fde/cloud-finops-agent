@@ -57,6 +57,7 @@ PREBUILT_DIR = Path(__file__).resolve().parent / "prebuilt"
 REGISTER = "hypothetical/meridian/meridian_register.json"
 HASHING_MODEL = "local-hashing-1024"
 COHERE_MODEL = "cohere.embed-multilingual-v3"
+BGE_SMALL = "BAAI/bge-small-en-v1.5"
 EMBEDDING_ENV = "FINOPS_EMBEDDING_MODEL"
 FORMAT_VERSION = 1
 
@@ -84,6 +85,11 @@ def make_embedder(model_id: str | None = None) -> Embedder:
 
         region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or None
         return BedrockCohereEmbedder(boto3.client("bedrock-runtime", region_name=region))
+    if model_id == BGE_SMALL:
+        # Local, on the CPU; the model files are downloaded once on first use.
+        from finops_agent.retrieval_service.local_models import FastEmbedEmbedder
+
+        return FastEmbedEmbedder(BGE_SMALL)
     raise PrebuiltIndexError(f"Unknown embedding model {model_id!r}")
 
 
@@ -157,7 +163,8 @@ def passages_hash(chunks: list[Chunk]) -> str:
 
 
 def _vector_path(folder: Path, model_id: str) -> Path:
-    return folder / f"vectors-{model_id}.npz"
+    # A Hugging Face id has a slash ("BAAI/bge-small-en-v1.5"): keep the file flat.
+    return folder / f"vectors-{model_id.replace('/', '--')}.npz"
 
 
 @dataclass(frozen=True)

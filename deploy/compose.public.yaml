@@ -1,0 +1,38 @@
+# Put the stack on the internet: HTTPS and a password in front of everything.
+#
+#   cp deploy/public.env.example .env          # then fill it in (never commit .env)
+#   docker compose -f compose.yaml -f deploy/compose.public.yaml up --build -d
+#
+# Caddy gets and renews the HTTPS certificate for FINOPS_DOMAIN itself, and asks
+# for a password before any request reaches the app, including the demo sign-in.
+# The API port is no longer published: only Caddy (80, 443) is reachable.
+
+services:
+  api:
+    ports: !reset []
+    environment:
+      # The demo sign-in stays on, but only behind Caddy's password.
+      FINOPS_DEMO_LOGIN: "1"
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      FINOPS_DOMAIN: ${FINOPS_DOMAIN:?set FINOPS_DOMAIN in .env}
+      FINOPS_BASIC_AUTH_USER: ${FINOPS_BASIC_AUTH_USER:?set FINOPS_BASIC_AUTH_USER in .env}
+      FINOPS_BASIC_AUTH_HASH: ${FINOPS_BASIC_AUTH_HASH:?set FINOPS_BASIC_AUTH_HASH in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+
+volumes:
+  caddydata:
+  caddyconfig:

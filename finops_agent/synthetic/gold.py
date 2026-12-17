@@ -939,10 +939,33 @@ GROUP BY ALL
 """
 
 
+def gold_version(path: Path | str) -> str | None:
+    """The generator version recorded in a Gold file; None if there is no file.
+
+    A file from an older generator fails questions about newer scenarios, so
+    callers rebuild when this differs from ``GOLD_MODEL_VERSION``.
+    """
+    path = Path(path)
+    if not path.exists():
+        return None
+    try:
+        with duckdb.connect(str(path), read_only=True) as con:
+            row = con.execute(
+                "SELECT max(gold_model_version) FROM gold.gold_publications"
+            ).fetchone()
+    except duckdb.Error:
+        return "unreadable"
+    return row[0] if row and row[0] else "unknown"
+
+
 def build_gold(path: Path | str, config: GoldConfig | None = None) -> GoldSummary:
     """Generate the synthetic Gold layer into a new DuckDB file at ``path``."""
     config = config or GoldConfig()
     path = Path(path)
+    if path.stem.lower() == "gold":
+        # DuckDB names a database after its file, and the tables live in a schema
+        # called "gold": with both named gold, "gold.table" is ambiguous.
+        raise ValueError('The Gold file cannot be named "gold": use e.g. small.duckdb')
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         path.unlink()

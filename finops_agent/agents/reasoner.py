@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal, Protocol, TypeVar
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
 from finops_agent.contracts.query import CostBasis
+from finops_agent.observability.metrics import record_model_call
 from finops_agent.observability.tracing import set_attributes, start_span
 
 T = TypeVar("T", bound=BaseModel)
@@ -141,6 +142,8 @@ DEFAULT_ASSIGNMENT: dict[str, str] = {
     "optimization": "sonnet",
     "policy": "sonnet",
     "supervisor": "sonnet",
+    # The daily summary of a user's past questions (finops_agent.memory.summarise).
+    "memory_summary": "haiku",
 }
 
 
@@ -240,6 +243,8 @@ def structured_call(
                 "model.role": record["role"],
                 "model.id": model.model_id,
                 "model.task": task,
+                "openinference.span.kind": "LLM",
+                "llm.model_name": model.model_id,
             },
         ) as span:
             try:
@@ -268,10 +273,13 @@ def structured_call(
                     "model.error": record.get("error"),
                     "model.input_tokens": record.get("input_tokens", 0),
                     "model.output_tokens": record.get("output_tokens", 0),
+                    "llm.token_count.prompt": record.get("input_tokens", 0),
+                    "llm.token_count.completion": record.get("output_tokens", 0),
                     "elapsed_ms": record["elapsed_ms"],
                 },
             )
         records.append(record)
+        record_model_call(record)
         if parsed is not None:
             return parsed, records
         if unreadable and fallback_node is None and "output_error" not in call_payload:

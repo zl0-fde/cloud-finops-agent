@@ -4,6 +4,8 @@ A question-answering and optimization agent for healthcare-group cloud costs. It
 
 This repository is an **offline build** of a production FinOps agent architecture on AWS: every cloud component has a local stand-in with the same interface, so the whole system runs and is tested on one machine. The data and policy documents are synthetic. By default the models are scripted (no model API, no cost); adapters for the Claude API (`FINOPS_MODEL_PROVIDER=anthropic`) and Amazon Bedrock (`bedrock`) are included, see `.env.example`.
 
+It is also the **personal edition** described in [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md): LangGraph only (no AgentCore), Postgres for checkpoints, business tables and long-term memory, a React + TypeScript UI, Docker Compose, Phoenix for traces. [docs/STATUS.md](docs/STATUS.md) lists each step of the spec and where it stands.
+
 ## Quick start
 
 Requires Python 3.11+. Run from the project root; no cloud credentials are needed.
@@ -19,7 +21,16 @@ python -m venv .venv
 
 - `finops_agent.synthetic`: generates the synthetic Gold data (DuckDB) under `build/gold/`.
 - `finops_agent.runtime.demo`: 7 scenarios: two cost bases for one project, two projects sharing a name, a project outside the caller's scope, a credit that looks like a usage drop, last month asked before it is closed, a policy that changed between versions, and a combined analysis.
-- `finops_agent.evals`: offline evaluation (Golden Set, retrieval ablation, authorization-bypass and injection cases). The report is written to `build/evals/report.json`; the exit code is 1 if the release gate fails.
+- `finops_agent.evals`: offline evaluation (Golden Set, retrieval ablation, authorization-bypass and injection cases). The report is written to `build/evals/report.json`; the exit code is 1 if the release gate fails. `--plant-wrong-amount` puts one wrong amount into one answer to show the gate fails (CI runs it).
+
+### The app (API + React UI)
+
+```bash
+cd web && npm ci && npm run build && cd ..
+FINOPS_DEMO_LOGIN=1 python -m finops_agent.api.serve      # http://127.0.0.1:8000
+```
+
+Or in containers, with Postgres: `docker compose up --build`, then http://127.0.0.1:8000. With no `.env` it is offline and free; `FINOPS_MODEL_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in `.env` switch to Claude. For the UI with hot reload, run the API and `cd web && npm run dev` (http://127.0.0.1:5173). To put it on a server with HTTPS and a password, see [deploy/README.md](deploy/README.md).
 
 ## Architecture at a glance
 
@@ -48,12 +59,12 @@ See [Architecture](docs/architecture.md) for details.
 |---|---|---|
 | Athena + S3 Gold | DuckDB + synthetic data | `query_service/athena.py` |
 | Claude (Haiku / Sonnet) | `ScriptedReasoner` (rule-based, can inject errors) | `agents/bedrock.py`, `agents/anthropic_api.py` |
-| Cohere Embed | Hashed vectors | `retrieval_service/bedrock_embedder.py` |
-| gte reranker model | Lexical scoring rules | — |
+| Cohere Embed | Hashed vectors | `retrieval_service/bedrock_embedder.py`; bge-small-en-v1.5 on the CPU (`local_models.py`) |
+| gte reranker model | Lexical scoring rules | gte-reranker-modernbert-base, ONNX int8 on the CPU (`local_models.py`) |
 | OpenSearch | In-process BM25 + vector index | — |
 | AgentCore Gateway / Runtime / Identity | MCP gateway, FastAPI, local key pair | `runtime/agentcore_entry.py` |
-| RDS Postgres / DynamoDB | SQLite | Same SQLAlchemy tables; `persistence/dynamodb.py` |
-| CloudWatch / X-Ray | OpenTelemetry in-memory exporter | — |
+| RDS Postgres / DynamoDB | SQLite | Postgres (`FINOPS_STORE_URL=postgresql://…`: tables, `PostgresSaver`, `PostgresStore`); `persistence/dynamodb.py` |
+| CloudWatch / X-Ray | OpenTelemetry, bounded in-memory buffer | OTLP export to Phoenix (`FINOPS_OTLP_ENDPOINT`) |
 
 - Checks and prompts were tuned on real Claude Sonnet 4.6 answers on Bedrock; comments that cite "Claude Sonnet 4.6 on Bedrock" refer to those cases.
 - `retrieval_service/prebuilt/` ships a prebuilt index of the synthetic policies, SOPs and catalogues and of public AWS, Azure and FinOps Foundation pages.
@@ -72,6 +83,14 @@ See [Architecture](docs/architecture.md) for details.
 | `POST /v1/threads/{id}/reply` | Answer a follow-up question |
 | `POST /v1/threads/{id}/review` | Submit or discard a proposal draft |
 | `GET /v1/tasks/{id}` | Task, evidence, and audit trail (owner or admin) |
+| `GET /v1/memory` | What is remembered about the caller (preferences, frequent topics) |
+| `PUT /v1/memory/preferences` | Set the caller's default project and cost basis |
+| `DELETE /v1/memory` | Delete everything remembered about the caller |
+| `GET /demo/users`, `POST /demo/login` | Only with `FINOPS_DEMO_LOGIN=1`: a token for a preset demo user |
+
+## Long-term memory
+
+Per user, in the LangGraph Store (`PostgresStore`; `InMemoryStore` in tests), namespace `("user_memory", user_id)`, no embedding index: the user's own preferences (default project, default cost basis) and up to five frequent topics, summarised once a day by `python -m finops_agent.memory` with the small model. Memory only suggests: a vague question ("why is it up again?") gets the usual project offered, it is checked again against the user's current access, and nothing is queried until the user confirms. A project the user names wins. Memory never holds an amount; a summary that contains one is discarded.
 
 ## What offline testing cannot verify
 
@@ -79,6 +98,7 @@ See [Architecture](docs/architecture.md) for details.
 - Real retrieval, embedding, and reranking quality; real latency and cost.
 - Actual behavior of the managed runtime, Gateway, Identity, and CloudWatch.
 - A real LLM-as-Judge (only the metric code for agreement rate, weighted kappa, and miss rate exists).
+- Chart reading: the vision model is replaced by a stand-in in the tests; the checks on what it returns (page text, cost charts, review queue) are what is tested.
 
 ## Layout
 
@@ -97,8 +117,11 @@ finops_agent/
   persistence/        Tasks, evidence, audit, proposals
   observability/      Traces and usage
   runtime/            Service entry point, local assembly, demo, version bundle, managed-runtime adapter
-  api/                FastAPI
+  memory/             Long-term memory: per-user records, daily topic summary
+  api/                FastAPI, start-up from environment variables (serve.py)
   evals/              Offline evaluation
+web/                  React + TypeScript UI (Vite), served by the API
+deploy/               HTTPS and a password in front of the stack (Caddy)
 tests/
-docs/                 Architecture, business scenarios, query enhancement
+docs/                 Project spec and status, architecture, business scenarios, query enhancement
 ```

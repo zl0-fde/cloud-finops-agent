@@ -1,0 +1,26 @@
+# Keep the build context to what the image needs: the package and its metadata.
+.git
+.github
+.venv
+build
+dist
+tests
+docs
+infra
+deploy
+scripts
+artifacts
+**/__pycache__
+**/*.pyc
+*.egg-info
+.pytest_cache
+.ruff_cache
+# Never send local secrets to the Docker daemon.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+finops documents
+web/node_modules
+web/dist

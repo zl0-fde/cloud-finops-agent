@@ -31,7 +31,7 @@ from finops_agent.retrieval_service.prebuilt import (
     load_prebuilt,
     make_embedder,
 )
-from finops_agent.retrieval_service.rerank import LexicalReranker, Reranker
+from finops_agent.retrieval_service.rerank import Reranker
 from finops_agent.retrieval_service.revocation import RevocationError, RevocationList
 from finops_agent.retrieval_service.service import RetrievalService
 
@@ -105,10 +105,20 @@ def build_knowledge_base(
     if not report.activated:
         raise KnowledgeBaseNotReady("; ".join(report.problems))
     service = RetrievalService(
-        registry, embedder, reranker or LexicalReranker(), revocations=_revocation_list(revocations)
+        registry,
+        embedder,
+        reranker or _default_reranker(),
+        revocations=_revocation_list(revocations),
     )
     _warn_revoked(service, report)
     return KnowledgeBase(service, registry, pipeline, embedder, report, sources, skipped)
+
+
+def _default_reranker() -> Reranker:
+    """FINOPS_RERANK_MODEL, or the lexical stand-in when it is not set."""
+    from finops_agent.retrieval_service.local_models import make_reranker
+
+    return make_reranker()
 
 
 def _has_prebuilt(embedder: Embedder | None) -> bool:
@@ -143,7 +153,7 @@ def _load_prebuilt_knowledge_base(
     if not report.activated:
         raise KnowledgeBaseNotReady("; ".join(report.problems))
     service = RetrievalService(
-        registry, embedder, reranker or LexicalReranker(), revocations=revocations
+        registry, embedder, reranker or _default_reranker(), revocations=revocations
     )
     _warn_revoked(service, report)
     skipped = list(prebuilt.manifest.get("skipped", []))
