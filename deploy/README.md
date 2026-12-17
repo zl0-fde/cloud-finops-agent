@@ -57,6 +57,25 @@ The personal edition runs on one small server with Docker Compose: the API
    Open it through an SSH tunnel (`ssh -L 9090:127.0.0.1:9090 server`); it is not
    published. To be paged, add an Alertmanager with your receiver.
 
+## Releases: run the published image
+
+After the quality gate passes on `main`, `.github/workflows/release.yml` publishes
+`ghcr.io/<owner>/cloud-finops-agent:sha-<commit>` (and `:main`; version tags get
+`:1.2.3`), with an SBOM and build provenance, signed with cosign. On the server:
+
+```bash
+cosign verify ghcr.io/<owner>/cloud-finops-agent:sha-<commit> --certificate-identity-regexp 'https://github.com/<owner>/cloud-finops-agent/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+```bash
+FINOPS_IMAGE=ghcr.io/<owner>/cloud-finops-agent:sha-<commit> docker compose -f compose.yaml -f deploy/compose.public.yaml -f deploy/compose.release.yaml up -d
+```
+
+Roll back by starting the previous tag. Migrations only go forward: take a backup
+before an upgrade that adds one, and restore it if you roll back across it. The
+package is private until you make it public in the repository's Packages settings
+(or log the server in with `docker login ghcr.io`).
+
 ## Backups and restore
 
 `backup` writes `backups/finops-<time>.dump` (custom format, checked with

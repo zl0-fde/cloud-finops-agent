@@ -1,0 +1,30 @@
+# Run a published, signed image instead of building on the server:
+#
+#   FINOPS_IMAGE=ghcr.io/<owner>/cloud-finops-agent:sha-<commit> \
+#   docker compose -f compose.yaml -f deploy/compose.public.yaml -f deploy/compose.release.yaml up -d
+#
+# Pin a full commit tag (or a digest) rather than "main", verify it first with
+# cosign (see .github/workflows/release.yml), and roll back by starting the
+# previous tag: the database migrates forward only, so a rollback across a
+# migration needs the backup taken before the upgrade.
+
+x-release: &release
+  image: ${FINOPS_IMAGE:?set FINOPS_IMAGE to a published image tag or digest}
+  pull_policy: always
+
+services:
+  api:
+    <<: *release
+    build: !reset null
+  memory-summary:
+    <<: *release
+    build: !reset null
+  quality-sample:
+    <<: *release
+    build: !reset null
+  savings-realisation:
+    <<: *release
+    build: !reset null
+  retention:
+    <<: *release
+    build: !reset null
