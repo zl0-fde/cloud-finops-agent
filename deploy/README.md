@@ -36,7 +36,12 @@ The personal edition runs on one small server with Docker Compose: the API
    15 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm memory-summary
    30 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm backup
    45 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm quality-sample
+   0 3 * * *   cd /path/to/cloud-finops-agent && docker compose run --rm savings-realisation
    ```
+
+   The last one measures what each carried-out proposal actually saved (the first
+   full month at least 30 days after the change against the month before it) and
+   reports it to admins at `/v1/admin/savings`.
 
 6. Monitoring: `docker compose --profile monitoring up -d` starts Prometheus with
    the alerts of the spec (tool failures above 5 % in 5 minutes, P95 latency of

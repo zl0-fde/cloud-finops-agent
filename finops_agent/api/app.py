@@ -316,6 +316,11 @@ def create_app(
             raise HTTPException(status_code=422, detail="Unknown status.")
         return agent.reviews(token, None if status == "all" else status)
 
+    @app.get("/v1/admin/savings")
+    def savings(token: Token, agent: Agent) -> dict[str, Any]:
+        """Estimated against measured savings of carried-out proposals."""
+        return agent.savings(token)
+
     @app.post("/v1/admin/reviews/{request_id}")
     def grade(request_id: str, body: GradeBody, token: Token, agent: Agent) -> dict[str, str]:
         agent.grade(token, request_id, body.verdict == "correct", body.note)

@@ -494,6 +494,34 @@ class AgentService:
             )
         return items
 
+    def savings(self, access_token: str) -> dict[str, Any]:
+        """What carried-out proposals saved, measured from the cost data (admins only).
+
+        Totals are per currency: amounts in different currencies are never added.
+        """
+        self._admin(access_token)
+        from decimal import Decimal
+
+        items = self._deps.store.realisations()
+        totals: dict[str, dict[str, str]] = {}
+        for item in items:
+            if item["status"] != "measured" or not item["currency"]:
+                continue
+            entry = totals.setdefault(
+                item["currency"], {"estimated_monthly": "0", "actual_monthly": "0", "count": "0"}
+            )
+            # The estimate counts only when it is in the measured currency (then a
+            # realisation ratio was computed).
+            if item.get("realisation_pct") is not None and item.get("estimated_monthly"):
+                entry["estimated_monthly"] = str(
+                    Decimal(entry["estimated_monthly"]) + Decimal(item["estimated_monthly"])
+                )
+            entry["actual_monthly"] = str(
+                Decimal(entry["actual_monthly"]) + Decimal(item["actual_monthly"])
+            )
+            entry["count"] = str(int(entry["count"]) + 1)
+        return {"items": items, "totals_by_currency": totals}
+
     def grade(self, access_token: str, request_id: str, correct: bool, note: str = "") -> None:
         identity = self._admin(access_token)
         try:

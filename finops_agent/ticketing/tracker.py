@@ -28,6 +28,8 @@ tickets = Table(
     Column("reporter", String(128), nullable=False),
     Column("status", String(32), nullable=False),
     Column("created_at", String(40), nullable=False),
+    # The day the change was carried out (the ticket was resolved as done).
+    Column("resolved_on", String(10)),
 )
 
 
@@ -41,6 +43,7 @@ class Ticket:
     assignee: str
     reporter: str
     status: str
+    resolved_on: str | None = None
 
 
 def _ticket(row: Any) -> Ticket:
@@ -53,6 +56,7 @@ def _ticket(row: Any) -> Ticket:
         assignee=row.assignee,
         reporter=row.reporter,
         status=row.status,
+        resolved_on=row.resolved_on,
     )
 
 
@@ -132,3 +136,26 @@ class TicketTracker:
         with self.engine.connect() as connection:
             rows = connection.execute(select(tickets).order_by(tickets.c.number)).all()
         return [_ticket(row) for row in rows]
+
+    # -------------------------------------------------- the change being made
+
+    def resolve(self, proposal_id: str, on: str, status: str = "Done") -> Ticket:
+        """Record that the change was carried out (``Done``) or dropped (``Won't Do``)."""
+        if status not in ("Done", "Won't Do"):
+            raise ValueError("status must be 'Done' or \"Won't Do\"")
+        with self._lock, self.engine.begin() as connection:
+            result = connection.execute(
+                tickets.update()
+                .where(tickets.c.proposal_id == proposal_id)
+                .values(status=status, resolved_on=on)
+            )
+        if not result.rowcount:
+            raise KeyError(proposal_id)
+        ticket = self.by_proposal(proposal_id)
+        assert ticket is not None
+        return ticket
+
+    def resolution(self, proposal_id: str) -> tuple[str, str | None] | None:
+        """``(status, resolved_on)`` of the proposal's ticket, or None if there is none."""
+        ticket = self.by_proposal(proposal_id)
+        return (ticket.status, ticket.resolved_on) if ticket else None

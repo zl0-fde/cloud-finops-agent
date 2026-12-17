@@ -123,6 +123,7 @@ def build_local_runtime(
     verifier: JwtVerifier | None = None,
     signing_key_path: str | Path | None = None,
     guard: GuardSettings | None = None,
+    tickets: Any = None,
 ) -> LocalRuntime:
     """Build and start the local stack. ``as_of`` fixes "today" for demos and tests.
 
@@ -153,7 +154,7 @@ def build_local_runtime(
     query_server = build_query_server(query_service, authenticator, clock)
     knowledge = build_knowledge_base(documents, public_docs=public_docs)
     knowledge_server = build_knowledge_server(knowledge.service, authenticator, clock)
-    tickets = TicketTracker()
+    tickets = tickets if tickets is not None else TicketTracker()
     ticketing_server = build_ticketing_server(tickets, authenticator)
     gateway = ToolGateway(
         {

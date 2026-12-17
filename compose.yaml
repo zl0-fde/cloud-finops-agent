@@ -118,6 +118,21 @@ services:
     healthcheck:
       disable: true
 
+  # What carried-out proposals actually saved, measured from the cost data, from cron:
+  #   0 3 * * *  cd /path/to/repo && docker compose run --rm savings-realisation
+  savings-realisation:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.savings
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
   # Nightly backup of the database, from the host's cron:
   #   30 2 * * *  cd /path/to/repo && docker compose run --rm backup
   backup:
