@@ -109,6 +109,7 @@ def test_an_oversized_body_is_refused_before_it_is_read(served):
 def test_logs_are_json_with_ids_and_never_the_question_or_the_answer(served, caplog):
     client, auth = served
     caplog.set_level(logging.INFO)
+    caplog.set_level(logging.INFO, logger="finops_agent")  # as configure_logging does
     answer = client.post(
         "/v1/questions", json={"question": JULY}, headers={**auth, "X-Request-ID": "trace-me-1"}
     ).json()
@@ -121,3 +122,17 @@ def test_logs_are_json_with_ids_and_never_the_question_or_the_answer(served, cap
     everything = "\n".join(lines)
     assert JULY not in everything and "84,000" not in everything
     assert auth["Authorization"].split()[1] not in everything
+
+
+def test_request_lines_are_quiet_until_the_server_configures_logging():
+    from finops_agent.observability.logs import configure_logging
+
+    app_logger = logging.getLogger("finops_agent")
+    before = app_logger.level
+    try:
+        app_logger.setLevel(logging.WARNING)  # the import-time default
+        assert not logging.getLogger("finops_agent.requests").isEnabledFor(logging.INFO)
+        configure_logging("json", "INFO")
+        assert logging.getLogger("finops_agent.requests").isEnabledFor(logging.INFO)
+    finally:
+        app_logger.setLevel(before)

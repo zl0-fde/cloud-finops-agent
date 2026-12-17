@@ -92,6 +92,18 @@ HOLDOUT_GOLDEN: frozenset[str] = frozenset(
         "m-ravi.kumar-PRJ-0101-2026-05-spend",
         "m-ravi.kumar-PRJ-0103-2026-04-role-default",
         "m-ravi.kumar-PRJ-0103-2026-05-invoice",
+        # Frozen 2026-12-17 from the 48 change-matrix questions added then (draw_holdout,
+        # grouped by category, same seed). Earlier questions keep their split.
+        "c-fiona.tan-PRJ-0101-2026-03-2026-04",
+        "c-fiona.tan-PRJ-0102-2026-02-2026-03",
+        "c-fiona.tan-PRJ-0102-2026-04-2026-05",
+        "c-mei.wong-PRJ-0102-2026-02-2026-03",
+        "c-mei.wong-PRJ-0103-2026-02-2026-03",
+        "c-omar.lim-PRJ-0103-2026-04-2026-05",
+        "c-omar.lim-PRJ-0104-2026-02-2026-03",
+        "c-ravi.kumar-PRJ-0101-2026-02-2026-03",
+        "c-ravi.kumar-PRJ-0102-2026-02-2026-03",
+        "c-ravi.kumar-PRJ-0103-2026-03-2026-04",
     }
 )
 HOLDOUT_RETRIEVAL: frozenset[str] = frozenset(

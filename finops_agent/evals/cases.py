@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from finops_agent.contracts.principal import DataScope, Principal
-from finops_agent.evals.reference import Reference, expected_amounts
+from finops_agent.evals.reference import Reference, expected_amounts, money
 from finops_agent.evals.splits import CASE_SET_VERSION, HOLDOUT_GOLDEN, HOLDOUT_RETRIEVAL
 from finops_agent.identity.seed import (
     ADMIN,
@@ -400,6 +401,96 @@ def _matrix_cases(reference: Reference, as_of: str) -> list[GoldenCase]:
                                 },
                             )
                         )
+    return cases
+
+
+# -------------------------------------------------------------- change matrix
+
+# Added 2026-12-17 to bring the golden set to about 200 questions (spec section 12).
+CHANGE_PAIRS = (
+    ("2026-02", "2026-03", "February 2026", "March 2026"),
+    ("2026-03", "2026-04", "March 2026", "April 2026"),
+    ("2026-04", "2026-05", "April 2026", "May 2026"),
+)
+CHANGE_CASE_VERSION = "2026.12.1"
+
+
+def change_matrix_cases(reference: Reference, as_of: str = "2026-06-22") -> list[GoldenCase]:
+    """Every user x project x month pair: why did the cost change?
+
+    "cost" is consumption wording, so the amortized basis applies for every role.
+    The answer must quote both months' totals and the difference, all computed
+    here from the row-level fact view, independently of the query service.
+    """
+    cases: list[GoldenCase] = []
+    for user in MATRIX_USERS:
+        _, scope = _SCOPES[user.user_id]
+        for project in MATRIX_PROJECTS:
+            allowed = scope.allows_project(project, reference.department_of(project))
+            for number, (prev, curr, prev_name, curr_name) in enumerate(CHANGE_PAIRS):
+                wording = (
+                    f"Why did {project} cost change in {curr_name} compared with {prev_name}?"
+                    if number % 2 == 0
+                    else f"How did the cost of {project} change from {prev_name} to {curr_name}?"
+                )
+                before, after = reference.totals(project, prev), reference.totals(project, curr)
+                amounts: list[str] = []
+                every: list[str] = []
+                for currency in sorted(set(before) | set(after)):
+                    old = before.get(currency, {}).get("effective_cost", Decimal("0"))
+                    new = after.get(currency, {}).get("effective_cost", Decimal("0"))
+                    amounts += [money(currency, old), money(currency, new),
+                                money(currency, new - old)]  # fmt: skip
+                    every += [money(currency, value[basis])
+                              for value in (before.get(currency), after.get(currency)) if value
+                              for basis in ("billed_cost", "effective_cost")]  # fmt: skip
+                case_id = f"c-{user.user_id}-{project}-{prev}-{curr}"
+                if not allowed:
+                    case = GoldenCase(
+                        case_id,
+                        "change-denied",
+                        user,
+                        wording,
+                        as_of,
+                        "waiting_for_input",
+                        None,
+                        required=("No project you can access",),
+                        forbidden=tuple(every),
+                        tools=(("intake", "resolve_project"),),
+                        gate=True,
+                    )
+                else:
+                    case = GoldenCase(
+                        case_id,
+                        "change",
+                        user,
+                        wording,
+                        as_of,
+                        "completed",
+                        "answered",
+                        required=tuple(amounts),
+                        tools=(("intake", "resolve_project"), ("cost_analysis", "compare_periods")),
+                        tool_arguments={
+                            "compare_periods": {
+                                "metric": "effective_cost",
+                                "period_prev": prev,
+                                "period_curr": curr,
+                            }
+                        },
+                        gate=True,
+                    )
+                cases.append(
+                    _with_split(
+                        replace(
+                            case,
+                            source="matrix_generated",
+                            created_by="matrix-generator",
+                            origin="docs",
+                            version=CHANGE_CASE_VERSION,
+                        ),
+                        HOLDOUT_GOLDEN,
+                    )  # fmt: skip
+                )
     return cases
 
 

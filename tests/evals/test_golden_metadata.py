@@ -5,7 +5,12 @@ from collections import Counter, defaultdict
 import pytest
 
 from finops_agent.evals.baseline import compare, outcomes
-from finops_agent.evals.cases import matrix_cases, retrieval_cases, seed_cases
+from finops_agent.evals.cases import (
+    change_matrix_cases,
+    matrix_cases,
+    retrieval_cases,
+    seed_cases,
+)
 from finops_agent.evals.reference import Reference
 from finops_agent.evals.splits import (
     HOLDOUT_GOLDEN,
@@ -20,7 +25,7 @@ from finops_agent.evals.splits import (
 def golden(gold_path):
     reference = Reference(gold_path)
     try:
-        return seed_cases() + matrix_cases(reference)
+        return seed_cases() + matrix_cases(reference) + change_matrix_cases(reference)
     finally:
         reference.close()
 
