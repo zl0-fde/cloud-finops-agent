@@ -65,6 +65,7 @@ from finops_agent.persistence.store import is_postgres_url
 from finops_agent.runtime.guard import GuardSettings
 from finops_agent.runtime.local import LocalRuntime, build_local_runtime
 from finops_agent.synthetic.gold import GOLD_MODEL_VERSION, GoldConfig, build_gold, gold_version
+from finops_agent.ticketing.factory import tickets_from_env
 
 DEFAULT_AS_OF = "2026-06-22"
 DEFAULT_GOLD = "build/gold/small.duckdb"
@@ -205,6 +206,7 @@ def build_runtime(settings: ServeSettings, env: Mapping[str, str] | None = None)
         verifier=settings.oidc.verifier() if settings.oidc else None,
         signing_key_path=settings.signing_key_path,
         guard=GuardSettings.from_env(env),
+        tickets=tickets_from_env({**env, "FINOPS_STORE_URL": settings.store_url}),
     )
 
 
@@ -229,8 +231,12 @@ def main() -> None:
 
     configure_logging()
     settings = ServeSettings.from_env()
+    workers = max(1, int(os.environ.get("FINOPS_WORKERS") or 1))
     uvicorn.run(
-        create_served_app(),
+        # Several workers need an import string; each builds its own app and runtime.
+        "finops_agent.api.serve:create_served_app" if workers > 1 else create_served_app(),
+        factory=workers > 1,
+        workers=workers,
         host=settings.host,
         port=settings.port,
         log_config=None,

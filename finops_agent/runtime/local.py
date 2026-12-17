@@ -85,6 +85,15 @@ class LocalRuntime:
                 results[name] = False
         return results
 
+    def freshness(self) -> list[dict[str, Any]]:
+        """How recent each source's cost data is, against its publication deadline."""
+        if self.gold_path is None:
+            return []
+        from finops_agent.observability.freshness import data_freshness
+        from finops_agent.query_service.periods import business_today
+
+        return data_freshness(self.gold_path, business_today(self.clock()))
+
     def _executor_ready(self) -> bool:
         if self.gold_path is None:
             return True
@@ -123,6 +132,7 @@ def build_local_runtime(
     verifier: JwtVerifier | None = None,
     signing_key_path: str | Path | None = None,
     guard: GuardSettings | None = None,
+    tickets: Any = None,
 ) -> LocalRuntime:
     """Build and start the local stack. ``as_of`` fixes "today" for demos and tests.
 
@@ -153,7 +163,7 @@ def build_local_runtime(
     query_server = build_query_server(query_service, authenticator, clock)
     knowledge = build_knowledge_base(documents, public_docs=public_docs)
     knowledge_server = build_knowledge_server(knowledge.service, authenticator, clock)
-    tickets = TicketTracker()
+    tickets = tickets if tickets is not None else TicketTracker()
     ticketing_server = build_ticketing_server(tickets, authenticator)
     gateway = ToolGateway(
         {

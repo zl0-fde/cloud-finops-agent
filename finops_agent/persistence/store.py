@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     create_engine,
     select,
+    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
@@ -86,6 +87,10 @@ audit_events = Table(
     Column("actor", String(64), nullable=False),
     Column("event_type", String(64), nullable=False),
     Column("detail", Text, nullable=False),
+    # Tamper evidence: hash = sha256(prev_hash + the event's canonical content).
+    # See ``audit_chain.py``; events written before the chain existed have none.
+    Column("prev_hash", String(64)),
+    Column("hash", String(64)),
 )
 
 # Proposal drafts and their review history. The proposal id is stable for one
@@ -120,6 +125,32 @@ quality_reviews = Table(
     Column("reviewed_at", String(40)),
 )
 
+# What a carried-out proposal actually saved (finops_agent/savings). Amounts are
+# kept as decimal strings, as they came from the cost data, with their fact ids.
+savings_realisation = Table(
+    "savings_realisation",
+    metadata,
+    Column("proposal_id", String(64), primary_key=True),
+    Column("project_id", String(64), nullable=False),
+    Column("resource_id", String(128), nullable=False),
+    Column("ticket_key", String(32)),
+    # waiting_for_change | dropped | waiting_for_data | measured | no_data
+    Column("status", String(24), nullable=False, index=True),
+    Column("changed_on", String(10)),
+    Column("baseline_period", String(7)),
+    Column("measured_period", String(7)),
+    Column("currency", String(3)),
+    Column("estimated_monthly", String(32)),
+    Column("baseline_cost", String(32)),
+    Column("measured_cost", String(32)),
+    Column("actual_monthly", String(32)),
+    Column("realisation_pct", String(16)),
+    Column("fact_ids", Text, nullable=False, default="[]"),
+    Column("query_ids", Text, nullable=False, default="[]"),
+    Column("note", Text),
+    Column("updated_at", String(40), nullable=False),
+)
+
 # Model use per user per day (UTC), for the daily token budget. Counts only.
 user_daily_usage = Table(
     "user_daily_usage",
@@ -148,6 +179,8 @@ chart_reviews = Table(
     Column("note", Text),
     Column("updated_at", String(40), nullable=False),
 )
+
+_AUDIT_LOCK = 0x415544495443  # "AUDITC"
 
 _SENSITIVE_KEY = re.compile(r"token|authorization|secret|password|api[_-]?key|credential", re.I)
 _REDACTED = "[redacted]"
@@ -427,15 +460,26 @@ class Store:
         event_type: str,
         detail: dict[str, Any] | None = None,
     ) -> None:
+        from finops_agent.persistence.audit_chain import event_hash
+
+        event = {
+            "request_id": request_id,
+            "occurred_at": _now(),
+            "user_id": user_id,
+            "actor": actor,
+            "event_type": event_type,
+            "detail": json.dumps(redact(detail or {}), sort_keys=True, default=str),
+        }
         with self.engine.begin() as connection:
+            if connection.dialect.name == "postgresql":
+                # One writer at a time extends the chain, across every worker.
+                connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _AUDIT_LOCK})
+            previous = connection.execute(
+                select(audit_events.c.hash).order_by(audit_events.c.id.desc()).limit(1)
+            ).scalar_one_or_none()
             connection.execute(
                 audit_events.insert().values(
-                    request_id=request_id,
-                    occurred_at=_now(),
-                    user_id=user_id,
-                    actor=actor,
-                    event_type=event_type,
-                    detail=json.dumps(redact(detail or {}), sort_keys=True, default=str),
+                    **event, prev_hash=previous, hash=event_hash(previous, event)
                 )
             )
 
@@ -749,3 +793,55 @@ class Store:
             )
         if not result.rowcount:
             raise KeyError(request_id)
+
+    # ---------------------------------------------------- savings realisation
+
+    def submitted_proposals(self) -> list[dict[str, Any]]:
+        """Proposals a person submitted (a ticket was raised for them)."""
+        with self.engine.connect() as connection:
+            ids = (
+                connection.execute(
+                    select(proposals.c.proposal_id)
+                    .where(proposals.c.status == "submitted")
+                    .order_by(proposals.c.proposal_id)
+                )
+                .scalars()
+                .all()
+            )
+        return [proposal for proposal in map(self.get_proposal, ids) if proposal]
+
+    def save_realisation(self, record: dict[str, Any]) -> None:
+        values = {
+            **record,
+            "fact_ids": json.dumps(record.get("fact_ids", [])),
+            "query_ids": json.dumps(record.get("query_ids", [])),
+            "updated_at": _now(),
+        }
+        with self.engine.begin() as connection:
+            exists = connection.execute(
+                select(savings_realisation.c.proposal_id).where(
+                    savings_realisation.c.proposal_id == record["proposal_id"]
+                )
+            ).first()
+            if exists:
+                connection.execute(
+                    savings_realisation.update()
+                    .where(savings_realisation.c.proposal_id == record["proposal_id"])
+                    .values(**values)
+                )
+            else:
+                connection.execute(savings_realisation.insert().values(**values))
+
+    def realisations(self, status: str | None = None) -> list[dict[str, Any]]:
+        query = select(savings_realisation).order_by(savings_realisation.c.proposal_id)
+        if status:
+            query = query.where(savings_realisation.c.status == status)
+        with self.engine.connect() as connection:
+            return [
+                {
+                    **dict(row),
+                    "fact_ids": json.loads(row["fact_ids"]),
+                    "query_ids": json.loads(row["query_ids"]),
+                }
+                for row in connection.execute(query).mappings()
+            ]

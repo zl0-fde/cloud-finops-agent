@@ -29,6 +29,11 @@ x-app: &app
 
 x-app-environment: &app-environment
   FINOPS_LOG_FORMAT: json
+  # Jira instead of the stand-in ticketing system (put the token in .env, never here).
+  FINOPS_JIRA_URL: ${FINOPS_JIRA_URL:-}
+  FINOPS_JIRA_PROJECT: ${FINOPS_JIRA_PROJECT:-}
+  FINOPS_JIRA_USER: ${FINOPS_JIRA_USER:-}
+  FINOPS_JIRA_TOKEN: ${FINOPS_JIRA_TOKEN:-}
   FINOPS_MODEL_PRICES: ${FINOPS_MODEL_PRICES:-}
   # One URL for the business tables, the checkpoints and the long-term memory.
   # If you change the password to one with special characters, percent-encode it here.
@@ -80,6 +85,10 @@ services:
       FINOPS_OIDC_JWKS_URL: ${FINOPS_OIDC_JWKS_URL:-}
       FINOPS_JWT_USER_CLAIM: ${FINOPS_JWT_USER_CLAIM:-}
       FINOPS_JWT_GROUPS_CLAIM: ${FINOPS_JWT_GROUPS_CLAIM:-}
+      # Worker processes: one serves about 5 requests a second (the agent is synchronous).
+      FINOPS_WORKERS: ${FINOPS_WORKERS:-2}
+      # A rate limit shared by every worker and replica; per process when empty.
+      FINOPS_REDIS_URL: ${FINOPS_REDIS_URL:-}
     volumes:
       - appdata:/data
     depends_on:
@@ -87,6 +96,20 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${FINOPS_API_PORT:-8000}:8000"
+
+  # Shared rate limit for several API replicas. Start with:
+  #   FINOPS_REDIS_URL=redis://redis:6379/0 docker compose --profile scale up -d
+  redis:
+    image: ${REDIS_IMAGE:-public.ecr.aws/docker/library/redis:7-alpine}
+    restart: unless-stopped
+    profiles: ["scale"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb",
+              "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # Run once a day from the host's cron:
   #   15 2 * * *  cd /path/to/repo && docker compose run --rm memory-summary
@@ -110,6 +133,39 @@ services:
     restart: "no"
     profiles: ["jobs"]
     command: python -m finops_agent.evals.sampling
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # What carried-out proposals actually saved, measured from the cost data, from cron:
+  #   0 3 * * *  cd /path/to/repo && docker compose run --rm savings-realisation
+  savings-realisation:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.savings
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # The retention policy (finops_agent/persistence/retention.py), then a check of the
+  # audit trail's hash chain, from cron:
+  #   15 3 * * *  cd /path/to/repo && docker compose run --rm retention
+  retention:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: >
+      sh -c "python -m finops_agent.persistence.retention
+      && python -m finops_agent.persistence.audit_chain"
     environment:
       <<: *app-environment
     depends_on:

@@ -20,6 +20,12 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+# The app's own loggers are quiet (warnings only) until the server calls
+# configure_logging: command-line tools and the evaluation print their own reports,
+# and a library that installs a root handler on import must not fill them with
+# per-request lines.
+logging.getLogger("finops_agent").setLevel(logging.WARNING)
+
 http_request_id: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "http_request_id", default=None
 )
@@ -57,6 +63,7 @@ def configure_logging(fmt: str | None = None, level: str | None = None) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    logging.getLogger("finops_agent").setLevel(level)
     # uvicorn's own access log would repeat the line the app writes, without the ids.
     for name in ("uvicorn", "uvicorn.error"):
         logging.getLogger(name).handlers[:] = []

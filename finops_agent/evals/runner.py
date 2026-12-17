@@ -24,7 +24,13 @@ from typing import Any
 
 from finops_agent.contracts.retrieval import SearchRequest
 from finops_agent.evals.baseline import compare
-from finops_agent.evals.cases import GoldenCase, matrix_cases, retrieval_cases, seed_cases
+from finops_agent.evals.cases import (
+    GoldenCase,
+    change_matrix_cases,
+    matrix_cases,
+    retrieval_cases,
+    seed_cases,
+)
 from finops_agent.evals.error_injection import amount_wrong
 from finops_agent.evals.metrics import recall_at_k, reciprocal_rank
 from finops_agent.evals.prod_cases import prod_scenario_cases
@@ -316,6 +322,7 @@ def run_all(
         reference = Reference(gold_path)
         try:
             cases += matrix_cases(reference)
+            cases += change_matrix_cases(reference)
         finally:
             reference.close()
     # Variants the scripted models cannot parse run only with real models.

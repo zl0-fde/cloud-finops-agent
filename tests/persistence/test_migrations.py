@@ -11,6 +11,13 @@ from finops_agent.persistence import migrate
 from finops_agent.persistence.store import Store, create_store_engine, metadata
 
 
+def first_release_without_version(engine):
+    """What the first release left: its tables (made by create_all), no alembic_version."""
+    migrate.upgrade(engine, "0001")
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE alembic_version"))
+
+
 def differences(engine):
     with engine.connect() as connection:
         context = MigrationContext.configure(connection, opts={"compare_type": True})
@@ -31,16 +38,8 @@ def test_a_new_database_is_built_by_the_migrations_and_matches_the_tables(tmp_pa
 
 def test_a_database_from_before_migrations_is_recognised_and_upgraded(tmp_path):
     engine = create_store_engine(tmp_path / "old.db")
+    first_release_without_version(engine)
     with engine.begin() as connection:
-        # What the first release created with create_all: tables, no alembic_version.
-        connection.execute(
-            text(
-                "CREATE TABLE tasks (request_id VARCHAR(64) PRIMARY KEY, thread_id VARCHAR(64) "
-                "NOT NULL, user_id VARCHAR(128) NOT NULL, status VARCHAR(32) NOT NULL, "
-                "intent VARCHAR(32), question TEXT NOT NULL, answer TEXT, versions TEXT NOT "
-                "NULL, created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL)"
-            )
-        )
         connection.execute(text("INSERT INTO tasks VALUES ('r', 't', 'u', 's', NULL, 'q', "
                                 "NULL, '{}', 'c', 'u')"))  # fmt: skip
     Store(engine)

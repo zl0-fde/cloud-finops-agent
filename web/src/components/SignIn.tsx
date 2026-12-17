@@ -40,11 +40,20 @@ export function SignIn({ api, onSignedIn, navigate, search, fetcher }: Props) {
           const tokens = await finishSignIn(found as OidcConfig, search, fetcher);
           if (tokens && !cancelled) {
             window.history.replaceState(null, "", window.location.pathname);
+            const provider = found as OidcConfig;
             onSignedIn({
               access_token: tokens.access_token,
               user_id: displayName(tokens.id_token ?? tokens.access_token),
               note: "",
               expires_in: tokens.expires_in ?? 3600,
+              oidc: {
+                issuer: provider.issuer,
+                client_id: provider.client_id,
+                scope: provider.scope,
+                audience: provider.audience,
+                refresh_token: tokens.refresh_token,
+                id_token: tokens.id_token,
+              },
             });
           }
         }

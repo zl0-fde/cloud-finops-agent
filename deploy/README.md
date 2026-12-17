@@ -36,13 +36,45 @@ The personal edition runs on one small server with Docker Compose: the API
    15 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm memory-summary
    30 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm backup
    45 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm quality-sample
+   0 3 * * *   cd /path/to/cloud-finops-agent && docker compose run --rm savings-realisation
+   15 3 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm retention
    ```
+
+   `retention` applies the retention policy (question text blanked after 180 days,
+   tasks and paused conversations deleted after 400, audit kept 7 years; set them to
+   your policy with the `FINOPS_*_RETENTION_DAYS` variables) and then checks the
+   audit trail's hash chain; it fails if an audit event was changed, deleted or
+   inserted. For stronger evidence, store the output of
+   `python -m finops_agent.persistence.audit_chain --anchor` somewhere else daily.
+
+   The last one measures what each carried-out proposal actually saved (the first
+   full month at least 30 days after the change against the month before it) and
+   reports it to admins at `/v1/admin/savings`.
 
 6. Monitoring: `docker compose --profile monitoring up -d` starts Prometheus with
    the alerts of the spec (tool failures above 5 % in 5 minutes, P95 latency of
    simple and multi-step questions, failing model replies, failing requests).
    Open it through an SSH tunnel (`ssh -L 9090:127.0.0.1:9090 server`); it is not
    published. To be paged, add an Alertmanager with your receiver.
+
+## Releases: run the published image
+
+After the quality gate passes on `main`, `.github/workflows/release.yml` publishes
+`ghcr.io/<owner>/cloud-finops-agent:sha-<commit>` (and `:main`; version tags get
+`:1.2.3`), with an SBOM and build provenance, signed with cosign. On the server:
+
+```bash
+cosign verify ghcr.io/<owner>/cloud-finops-agent:sha-<commit> --certificate-identity-regexp 'https://github.com/<owner>/cloud-finops-agent/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+```bash
+FINOPS_IMAGE=ghcr.io/<owner>/cloud-finops-agent:sha-<commit> docker compose -f compose.yaml -f deploy/compose.public.yaml -f deploy/compose.release.yaml up -d
+```
+
+Roll back by starting the previous tag. Migrations only go forward: take a backup
+before an upgrade that adds one, and restore it if you roll back across it. The
+package is private until you make it public in the repository's Packages settings
+(or log the server in with `docker login ghcr.io`).
 
 ## Backups and restore
 
