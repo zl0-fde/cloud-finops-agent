@@ -5,6 +5,7 @@ import { type ChatMessage, Message } from "./components/Message";
 import { ReviewPanel } from "./components/ReviewPanel";
 import { ReviewQueue } from "./components/ReviewQueue";
 import { SignIn } from "./components/SignIn";
+import { type OidcConfig, refreshTokens, renewIn, signOutUrl } from "./oidc";
 import { EXAMPLES, STEP_LABELS } from "./steps";
 import type { AgentResponse, ProposalEdit, Session } from "./types";
 
@@ -19,8 +20,20 @@ function storedSession(): Session | null {
   }
 }
 
+function providerConfig(session: Session): OidcConfig {
+  const { issuer, client_id, scope, audience } = session.oidc!;
+  return { mode: "oidc", issuer, client_id, scope, audience };
+}
+
+interface AppProps {
+  api: Api;
+  /** For tests: the provider's endpoints and where the browser is sent. */
+  fetcher?: typeof fetch;
+  navigate?: (url: string) => void;
+}
+
 /** Sign in, ask, answer follow-ups, review a draft, see the ticket. */
-export function App({ api }: { api: Api }) {
+export function App({ api, fetcher, navigate = (url) => window.location.assign(url) }: AppProps) {
   const [session, setSession] = useState<Session | null>(storedSession);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -49,17 +62,66 @@ export function App({ api }: { api: Api }) {
       .catch(() => setIsAdmin(false));
   }, [api, session]);
 
+  function store(next: Session) {
+    const stamped = { ...next, expires_at: next.expires_at ?? Date.now() + next.expires_in * 1000 };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(stamped));
+    setSession(stamped);
+  }
+
   function signedIn(next: Session) {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
-    setSession(next);
+    store(next);
     newConversation();
   }
 
-  function signOut() {
+  function forget() {
     sessionStorage.removeItem(SESSION_KEY);
     setSession(null);
     newConversation();
   }
+
+  /** Ends the session here, and at the provider when signed in through one. */
+  async function signOut() {
+    const current = session;
+    forget();
+    if (current?.oidc) {
+      try {
+        const url = await signOutUrl(providerConfig(current), current.oidc.id_token, fetcher);
+        if (url) navigate(url);
+      } catch {
+        // The local session is gone either way.
+      }
+    }
+  }
+
+  // Renew a provider session a minute before it expires; if that fails, sign out.
+  useEffect(() => {
+    if (!session?.oidc?.refresh_token || !session.expires_at) return;
+    const timer = window.setTimeout(async () => {
+      try {
+        const tokens = await refreshTokens(
+          providerConfig(session),
+          session.oidc!.refresh_token!,
+          fetcher,
+        );
+        store({
+          ...session,
+          access_token: tokens.access_token,
+          expires_in: tokens.expires_in ?? 3600,
+          expires_at: undefined,
+          oidc: {
+            ...session.oidc!,
+            refresh_token: tokens.refresh_token ?? session.oidc!.refresh_token,
+            id_token: tokens.id_token ?? session.oidc!.id_token,
+          },
+        });
+      } catch {
+        forget();
+        setError("Your session has ended. Please sign in again.");
+      }
+    }, renewIn(session.expires_at));
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, fetcher]);
 
   function newConversation() {
     setMessages([]);
@@ -83,7 +145,7 @@ export function App({ api }: { api: Api }) {
       record(await action());
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) {
-        signOut();
+        forget();
         setError("Your session has ended. Please sign in again.");
       } else {
         setError(caught instanceof ApiError ? caught.detail : "Something went wrong.");
@@ -140,7 +202,7 @@ export function App({ api }: { api: Api }) {
             </p>
             <div className="actions">
               <button onClick={newConversation}>New conversation</button>
-              <button onClick={signOut}>Sign out</button>
+              <button onClick={() => void signOut()}>Sign out</button>
               {isAdmin && (
                 <button onClick={() => setView(view === "chat" ? "reviews" : "chat")}>
                   {view === "chat" ? "Quality review" : "Back to questions"}

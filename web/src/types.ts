@@ -133,6 +133,17 @@ export interface Session {
   user_id: string;
   note: string;
   expires_in: number;
+  /** Milliseconds since the epoch; set when the session is stored. */
+  expires_at?: number;
+  /** Signed in through an identity provider: how to renew and end the session. */
+  oidc?: {
+    issuer: string;
+    client_id: string;
+    scope: string;
+    audience: string;
+    refresh_token?: string;
+    id_token?: string;
+  };
 }
 
 export type CostBasis = "billed_cost" | "effective_cost" | "list_cost";

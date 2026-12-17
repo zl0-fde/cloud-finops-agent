@@ -78,6 +78,7 @@ export interface OidcTokens {
   access_token: string;
   expires_in?: number;
   id_token?: string;
+  refresh_token?: string;
 }
 
 /** On return from the provider: exchanges the code for tokens. Null if this is not a return. */
@@ -125,4 +126,46 @@ export function displayName(token: string): string {
   } catch {
     return "signed in";
   }
+}
+
+/** New tokens from a refresh token. Providers that rotate refresh tokens return a new one. */
+export async function refreshTokens(
+  config: OidcConfig,
+  refreshToken: string,
+  fetcher: typeof fetch = (...args) => fetch(...args),
+): Promise<OidcTokens> {
+  const endpoints = await discover(config.issuer, fetcher);
+  const response = await fetcher(endpoints.token_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: config.client_id,
+      scope: config.scope,
+    }),
+  });
+  if (!response.ok) throw new Error("The session could not be renewed.");
+  return (await response.json()) as OidcTokens;
+}
+
+/** Where to send the browser to end the session at the provider, if it supports it. */
+export async function signOutUrl(
+  config: OidcConfig,
+  idToken: string | undefined,
+  fetcher: typeof fetch = (...args) => fetch(...args),
+): Promise<string | null> {
+  const endpoints = await discover(config.issuer, fetcher);
+  if (!endpoints.end_session_endpoint) return null;
+  const params = new URLSearchParams({
+    client_id: config.client_id,
+    post_logout_redirect_uri: redirectUri(),
+  });
+  if (idToken) params.set("id_token_hint", idToken);
+  return `${endpoints.end_session_endpoint}?${params}`;
+}
+
+/** Milliseconds until a session should be renewed: a minute before it expires. */
+export function renewIn(expiresAt: number, now: number = Date.now()): number {
+  return Math.max(0, expiresAt - now - 60_000);
 }
