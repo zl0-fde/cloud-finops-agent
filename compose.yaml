@@ -80,6 +80,8 @@ services:
       FINOPS_OIDC_JWKS_URL: ${FINOPS_OIDC_JWKS_URL:-}
       FINOPS_JWT_USER_CLAIM: ${FINOPS_JWT_USER_CLAIM:-}
       FINOPS_JWT_GROUPS_CLAIM: ${FINOPS_JWT_GROUPS_CLAIM:-}
+      # A rate limit shared by every worker and replica; per process when empty.
+      FINOPS_REDIS_URL: ${FINOPS_REDIS_URL:-}
     volumes:
       - appdata:/data
     depends_on:
@@ -87,6 +89,20 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${FINOPS_API_PORT:-8000}:8000"
+
+  # Shared rate limit for several API replicas. Start with:
+  #   FINOPS_REDIS_URL=redis://redis:6379/0 docker compose --profile scale up -d
+  redis:
+    image: ${REDIS_IMAGE:-public.ecr.aws/docker/library/redis:7-alpine}
+    restart: unless-stopped
+    profiles: ["scale"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb",
+              "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # Run once a day from the host's cron:
   #   15 2 * * *  cd /path/to/repo && docker compose run --rm memory-summary

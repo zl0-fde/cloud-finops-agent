@@ -114,3 +114,67 @@ def test_the_api_answers_429_with_retry_after(gold_path, tmp_path):
             "/v1/questions", json={"question": JULY},
             headers={"Authorization": f"Bearer {other['access_token']}"},
         ).status_code == 200  # fmt: skip
+
+
+# ---------------------------------------------------------------- shared window
+
+
+@pytest.fixture
+def redis_client():
+    """A real Redis if FINOPS_TEST_REDIS_URL is set, else the in-process stand-in."""
+    import os
+
+    url = os.environ.get("FINOPS_TEST_REDIS_URL")
+    if url:
+        import redis
+
+        client = redis.Redis.from_url(url)
+        client.flushdb()
+        yield client
+        client.flushdb()
+    else:
+        fakeredis = pytest.importorskip("fakeredis")
+        yield fakeredis.FakeRedis()
+
+
+def test_two_workers_share_one_window_in_redis(redis_client):
+    from finops_agent.runtime.guard import RedisWindow
+
+    settings = GuardSettings(per_minute=3, daily_tokens=0)
+    workers = [UsageGuard(Store(), settings) for _ in range(2)]
+    for worker in workers:
+        worker.use_window(RedisWindow(redis_client, 3))
+    workers[0].admit("a")
+    workers[1].admit("a")
+    workers[0].admit("a")
+    with pytest.raises(LimitExceeded) as refused:
+        workers[1].admit("a")  # the fourth in a minute, counted across both workers
+    assert refused.value.reason == "rate" and 1 <= refused.value.retry_after <= 61
+    workers[1].admit("b")  # per user
+    assert redis_client.ttl("finops:rate:a") > 0  # keys expire on their own
+
+
+def test_an_unreachable_redis_lets_requests_through_and_is_counted():
+    from finops_agent.observability.metrics import reset_metrics
+    from finops_agent.runtime.guard import RedisWindow
+
+    class Down:
+        def register_script(self, script):
+            def run(keys, args):
+                raise ConnectionError("redis is down")
+
+            return run
+
+    counters = reset_metrics()
+    guard = UsageGuard(Store(), GuardSettings(per_minute=1, daily_tokens=0))
+    guard.use_window(RedisWindow(Down(), 1))
+    for _ in range(5):
+        guard.admit("a")  # never refused while the limiter is down
+    assert counters.rate_limited.labels("redis_unavailable")._value.get() == 5
+
+
+def test_settings_read_the_redis_url():
+    assert GuardSettings.from_env({}).redis_url is None
+    assert GuardSettings.from_env({"FINOPS_REDIS_URL": "redis://cache:6379/0"}).redis_url == (
+        "redis://cache:6379/0"
+    )
