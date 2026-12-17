@@ -154,6 +154,24 @@ services:
     healthcheck:
       disable: true
 
+  # The retention policy (finops_agent/persistence/retention.py), then a check of the
+  # audit trail's hash chain, from cron:
+  #   15 3 * * *  cd /path/to/repo && docker compose run --rm retention
+  retention:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: >
+      sh -c "python -m finops_agent.persistence.retention
+      && python -m finops_agent.persistence.audit_chain"
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
   # Nightly backup of the database, from the host's cron:
   #   30 2 * * *  cd /path/to/repo && docker compose run --rm backup
   backup:

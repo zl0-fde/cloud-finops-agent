@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     create_engine,
     select,
+    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import StaticPool
@@ -86,6 +87,10 @@ audit_events = Table(
     Column("actor", String(64), nullable=False),
     Column("event_type", String(64), nullable=False),
     Column("detail", Text, nullable=False),
+    # Tamper evidence: hash = sha256(prev_hash + the event's canonical content).
+    # See ``audit_chain.py``; events written before the chain existed have none.
+    Column("prev_hash", String(64)),
+    Column("hash", String(64)),
 )
 
 # Proposal drafts and their review history. The proposal id is stable for one
@@ -174,6 +179,8 @@ chart_reviews = Table(
     Column("note", Text),
     Column("updated_at", String(40), nullable=False),
 )
+
+_AUDIT_LOCK = 0x415544495443  # "AUDITC"
 
 _SENSITIVE_KEY = re.compile(r"token|authorization|secret|password|api[_-]?key|credential", re.I)
 _REDACTED = "[redacted]"
@@ -453,15 +460,26 @@ class Store:
         event_type: str,
         detail: dict[str, Any] | None = None,
     ) -> None:
+        from finops_agent.persistence.audit_chain import event_hash
+
+        event = {
+            "request_id": request_id,
+            "occurred_at": _now(),
+            "user_id": user_id,
+            "actor": actor,
+            "event_type": event_type,
+            "detail": json.dumps(redact(detail or {}), sort_keys=True, default=str),
+        }
         with self.engine.begin() as connection:
+            if connection.dialect.name == "postgresql":
+                # One writer at a time extends the chain, across every worker.
+                connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _AUDIT_LOCK})
+            previous = connection.execute(
+                select(audit_events.c.hash).order_by(audit_events.c.id.desc()).limit(1)
+            ).scalar_one_or_none()
             connection.execute(
                 audit_events.insert().values(
-                    request_id=request_id,
-                    occurred_at=_now(),
-                    user_id=user_id,
-                    actor=actor,
-                    event_type=event_type,
-                    detail=json.dumps(redact(detail or {}), sort_keys=True, default=str),
+                    **event, prev_hash=previous, hash=event_hash(previous, event)
                 )
             )
 

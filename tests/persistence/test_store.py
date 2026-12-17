@@ -95,16 +95,12 @@ def test_revoke_removes_every_grant_of_one_subject_only():
 def test_a_database_from_before_the_project_column_is_upgraded_in_place(tmp_path):
     from sqlalchemy import inspect, text
 
+    from finops_agent.persistence import migrate
+
     engine = create_store_engine(tmp_path / "old.sqlite")
+    migrate.upgrade(engine, "0001")  # the first release's tables ...
     with engine.begin() as connection:
-        connection.execute(
-            text(
-                "CREATE TABLE tasks (request_id VARCHAR(64) PRIMARY KEY, thread_id VARCHAR(64) "
-                "NOT NULL, user_id VARCHAR(128) NOT NULL, status VARCHAR(32) NOT NULL, intent "
-                "VARCHAR(32), question TEXT NOT NULL, answer TEXT, versions TEXT NOT NULL, "
-                "created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL)"
-            )
-        )
+        connection.execute(text("DROP TABLE alembic_version"))  # ... made before migrations
         connection.execute(
             text(
                 "INSERT INTO tasks VALUES ('req-old', 't', 'u-1', 'completed', 'simple_lookup', "

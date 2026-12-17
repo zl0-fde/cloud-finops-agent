@@ -37,7 +37,15 @@ The personal edition runs on one small server with Docker Compose: the API
    30 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm backup
    45 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm quality-sample
    0 3 * * *   cd /path/to/cloud-finops-agent && docker compose run --rm savings-realisation
+   15 3 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm retention
    ```
+
+   `retention` applies the retention policy (question text blanked after 180 days,
+   tasks and paused conversations deleted after 400, audit kept 7 years; set them to
+   your policy with the `FINOPS_*_RETENTION_DAYS` variables) and then checks the
+   audit trail's hash chain; it fails if an audit event was changed, deleted or
+   inserted. For stronger evidence, store the output of
+   `python -m finops_agent.persistence.audit_chain --anchor` somewhere else daily.
 
    The last one measures what each carried-out proposal actually saved (the first
    full month at least 30 days after the change against the month before it) and
