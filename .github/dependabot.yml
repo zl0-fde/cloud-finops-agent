@@ -5,6 +5,11 @@ updates:
     directory: /
     schedule: {interval: weekly}
     open-pull-requests-limit: 5
+    ignore:
+      # langchain-mcp-adapters (used by the tool gateway) still requires mcp<2, so a
+      # wider range would not install mcp 2 anyway. Lift when the adapter allows it.
+      - dependency-name: mcp
+        versions: [">=2"]
   - package-ecosystem: npm
     directory: /web
     schedule: {interval: weekly}

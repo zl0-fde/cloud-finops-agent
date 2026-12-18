@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # The commit the gate passed on, not whatever main is now.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
