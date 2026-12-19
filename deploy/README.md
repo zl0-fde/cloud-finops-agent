@@ -134,6 +134,20 @@ for expiry. To restore into the running database:
 docker compose run --rm backup pg_restore --clean --if-exists --no-owner -d "postgresql://finops:<password>@postgres:5432/finops" /backups/<file>
 ```
 
+## Restore drill and runbook
+
+A backup counts only once it has been restored. Weekly, from cron:
+
+```cron
+0 4 * * 0  cd /path/to/cloud-finops-agent && (docker compose run --rm restore-drill restore && docker compose run --rm restore-verify); docker compose run --rm restore-drill drop
+```
+
+It restores the newest dump into a scratch database, unpacks the newest Gold
+backup, and checks them against the live system: every table present, the
+migrations run on it, the audit trail verifies and ends inside the live chain,
+and Gold months add up to the live totals. A failure sends a notification. What
+to do then, and for every alert, is in `docs/runbook.md`.
+
 ## What survives what
 
 | Event | Kept |
