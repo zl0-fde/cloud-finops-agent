@@ -54,6 +54,7 @@ from finops_agent.graph.proposals import apply_edit, build_drafts, ticket_argume
 from finops_agent.graph.state import AgentState, Dependencies, RunContext
 from finops_agent.identity.directory import NotAuthorized
 from finops_agent.memory.user_memory import UserMemory
+from finops_agent.notifications.service import notify_ticket_raised
 from finops_agent.observability.tracing import current_trace_id, set_attributes, start_span
 from finops_agent.query_service.cost_basis import BASIS_LABEL, resolve_cost_basis
 from finops_agent.query_service.periods import (
@@ -1489,6 +1490,8 @@ def build_graph(deps: Dependencies, checkpointer: Any, store: Any = None) -> Any
                     store.update_proposal(
                         proposal_id, status="submitted", ticket_key=draft.ticket_key
                     )
+                    # Written to the outbox by code (never by a model), once per proposal.
+                    notify_ticket_raised(store, store.get_proposal(proposal_id), draft.ticket_key)
                     results.append(
                         {
                             "proposal_id": proposal_id,

@@ -89,6 +89,12 @@ class GradeBody(BaseModel):
     note: str = Field(default="", max_length=2000)
 
 
+class AcknowledgeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=2000)
+
+
 class DemoLoginBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -331,6 +337,25 @@ def create_app(
         if status not in ("pending", "correct", "incorrect", "all"):
             raise HTTPException(status_code=422, detail="Unknown status.")
         return agent.reviews(token, None if status == "all" else status)
+
+    @app.get("/v1/me")
+    def me(token: Token, agent: Agent) -> dict[str, Any]:
+        """Who the caller is to this API: id, role and data scope."""
+        return agent.me(token)
+
+    @app.get("/v1/anomalies")
+    def anomalies(token: Token, agent: Agent, status: str = "open") -> list[dict[str, Any]]:
+        """Cost anomalies in the caller's data scope (``status``: open, acknowledged, all)."""
+        if status not in ("open", "acknowledged", "all"):
+            raise HTTPException(status_code=422, detail="Unknown status.")
+        return agent.anomalies(token, None if status == "all" else status)
+
+    @app.post("/v1/anomalies/{anomaly_id}/acknowledge")
+    def acknowledge(
+        anomaly_id: str, body: AcknowledgeBody, token: Token, agent: Agent
+    ) -> dict[str, str]:
+        agent.acknowledge_anomaly(token, anomaly_id, body.note)
+        return {"anomaly_id": anomaly_id, "status": "acknowledged"}
 
     @app.get("/v1/admin/savings")
     def savings(token: Token, agent: Agent) -> dict[str, Any]:

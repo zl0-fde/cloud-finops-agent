@@ -29,6 +29,17 @@ x-app: &app
 
 x-app-environment: &app-environment
   FINOPS_LOG_FORMAT: json
+  # Notifications (finops_agent/notifications/service.py); secrets in .env only.
+  FINOPS_PUBLIC_URL: ${FINOPS_PUBLIC_URL:-}
+  FINOPS_NOTIFY_WEBHOOK_URL: ${FINOPS_NOTIFY_WEBHOOK_URL:-}
+  FINOPS_SMTP_HOST: ${FINOPS_SMTP_HOST:-}
+  FINOPS_SMTP_PORT: ${FINOPS_SMTP_PORT:-}
+  FINOPS_SMTP_USER: ${FINOPS_SMTP_USER:-}
+  FINOPS_SMTP_PASSWORD: ${FINOPS_SMTP_PASSWORD:-}
+  FINOPS_NOTIFY_FROM: ${FINOPS_NOTIFY_FROM:-}
+  FINOPS_NOTIFY_EMAILS: ${FINOPS_NOTIFY_EMAILS:-}
+  FINOPS_ANOMALY_MIN_PCT: ${FINOPS_ANOMALY_MIN_PCT:-}
+  FINOPS_ANOMALY_MIN_AMOUNT: ${FINOPS_ANOMALY_MIN_AMOUNT:-}
   # Jira instead of the stand-in ticketing system (put the token in .env, never here).
   FINOPS_JIRA_URL: ${FINOPS_JIRA_URL:-}
   FINOPS_JIRA_PROJECT: ${FINOPS_JIRA_PROJECT:-}
@@ -166,6 +177,50 @@ services:
     command: >
       sh -c "python -m finops_agent.persistence.retention
       && python -m finops_agent.persistence.audit_chain"
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # Cost anomalies in the latest closed month (queues notifications for new ones), daily:
+  #   30 3 * * *  cd /path/to/repo && docker compose run --rm anomalies
+  anomalies:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.anomalies
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # Notifications: queue late-data notices daily, send the outbox every 5 minutes:
+  #   45 3 * * *   cd /path/to/repo && docker compose run --rm notify-check-data
+  #   */5 * * * *  cd /path/to/repo && docker compose run --rm notify-dispatch
+  notify-check-data:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.notifications check-data
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  notify-dispatch:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.notifications dispatch
     environment:
       <<: *app-environment
     depends_on:
