@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
+import { Anomalies } from "./components/Anomalies";
 import { MemoryPanel } from "./components/MemoryPanel";
 import { type ChatMessage, Message } from "./components/Message";
 import { ReviewPanel } from "./components/ReviewPanel";
@@ -44,22 +45,28 @@ export function App({ api, fetcher, navigate = (url) => window.location.assign(u
   const [error, setError] = useState<string | null>(null);
   const [turns, setTurns] = useState(0);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [view, setView] = useState<"chat" | "reviews">("chat");
+  const [view, setView] = useState<"chat" | "reviews" | "anomalies">("chat");
+  const [openAnomalies, setOpenAnomalies] = useState<number | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [messages, pending]);
 
-  // The review queue is offered only if the API lets this user read it.
+  // Who the user is to the API: the review queue is offered to admins only.
   useEffect(() => {
     setIsAdmin(false);
     setView("chat");
+    setOpenAnomalies(null);
     if (!session) return;
     api
-      .reviews(session.access_token)
-      .then(() => setIsAdmin(true))
+      .me(session.access_token)
+      .then((me) => setIsAdmin(me.is_admin))
       .catch(() => setIsAdmin(false));
+    api
+      .anomalies(session.access_token)
+      .then((found) => setOpenAnomalies(found.length))
+      .catch(() => setOpenAnomalies(null));
   }, [api, session]);
 
   function store(next: Session) {
@@ -203,10 +210,16 @@ export function App({ api, fetcher, navigate = (url) => window.location.assign(u
             <div className="actions">
               <button onClick={newConversation}>New conversation</button>
               <button onClick={() => void signOut()}>Sign out</button>
-              {isAdmin && (
-                <button onClick={() => setView(view === "chat" ? "reviews" : "chat")}>
-                  {view === "chat" ? "Quality review" : "Back to questions"}
+              {view !== "chat" && (
+                <button onClick={() => setView("chat")}>Back to questions</button>
+              )}
+              {view !== "anomalies" && (
+                <button onClick={() => setView("anomalies")}>
+                  Anomalies{openAnomalies ? ` (${openAnomalies})` : ""}
                 </button>
+              )}
+              {isAdmin && view !== "reviews" && (
+                <button onClick={() => setView("reviews")}>Quality review</button>
               )}
             </div>
             <MemoryPanel api={api} token={session.access_token} refreshKey={turns} />
@@ -226,6 +239,9 @@ export function App({ api, fetcher, navigate = (url) => window.location.assign(u
           </>
         )}
         {session && view === "reviews" && <ReviewQueue api={api} token={session.access_token} />}
+        {session && view === "anomalies" && (
+          <Anomalies api={api} token={session.access_token} onCount={setOpenAnomalies} />
+        )}
         {session && view === "chat" && (
           <>
             <div className="messages" aria-live="polite">

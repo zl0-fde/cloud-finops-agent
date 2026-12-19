@@ -94,6 +94,10 @@ const BASE = {
   "POST /demo/login": () =>
     json({ access_token: "tok-1", user_id: "ravi.kumar", note: "Cloud engineer", expires_in: 60 }),
   "GET /v1/memory": () => json(EMPTY_MEMORY),
+  "GET /v1/me": () =>
+    json({ user_id: "ravi.kumar", role: "cloud_engineer", is_admin: false,
+           scope: { all_data: false, department_codes: ["RGH-CLIN"], project_ids: [] } }),
+  "GET /v1/anomalies?status=open": () => json([]),
 };
 
 async function signIn() {
@@ -256,6 +260,9 @@ test("server-sent events split across chunks are read whole", async () => {
 test("an admin sees the review queue and grades an answer", async () => {
   const { api, calls } = fakeApi({
     ...BASE,
+    "GET /v1/me": () =>
+      json({ user_id: "ada.admin", role: "admin", is_admin: true,
+             scope: { all_data: true, department_codes: [], project_ids: [] } }),
     "GET /v1/admin/reviews?status=pending": () =>
       json([
         {
@@ -285,12 +292,48 @@ test("an admin sees the review queue and grades an answer", async () => {
 });
 
 test("a user who is not an admin is not offered the review queue", async () => {
-  const { api } = fakeApi({
-    ...BASE,
-    "GET /v1/admin/reviews?status=pending": () => json({ detail: "Admins only." }, 403),
-  });
+  const { api, calls } = fakeApi(BASE);
   render(<App api={api} />);
   await signIn();
   await screen.findByText(/What the agent remembers/);
   expect(screen.queryByRole("button", { name: "Quality review" })).toBeNull();
+  // Decided from /v1/me: no request that is expected to fail.
+  expect(calls.some((call) => call.route.includes("/v1/admin/"))).toBe(false);
+});
+
+test("anomalies in the user's scope are listed with their breakdown and can be acknowledged", async () => {
+  const anomaly = {
+    anomaly_id: "PRJ-0105|*|2026-05|SGD", project_id: "PRJ-0105", department_code: "SMC-DATA",
+    service: null, period: "2026-05", currency: "SGD", baseline: "22400.00", actual: "27200.00",
+    increase: "4800.00", increase_pct: "21.4", fact_ids: ["f-1"], status: "open",
+    acknowledged_by: null, note: null,
+    explanation: {
+      compared_with: "2026-02",
+      notes: ["SGD: credits and adjustments make up 100.00% of the change."],
+      decomposition: [{ currency: "SGD", total_prev: "22400.00", total_curr: "27200.00",
+        total_change: "4800.00", usage_change: "0.00", rate_change: "0.00",
+        credit_adjustment_change: "4800.00", other_change: "0.00" }],
+    },
+  };
+  let open = [anomaly];
+  const { api, calls } = fakeApi({
+    ...BASE,
+    "GET /v1/anomalies?status=open": () => json(open),
+    "POST /v1/anomalies/PRJ-0105%7C*%7C2026-05%7CSGD/acknowledge": () => {
+      open = [];
+      return json({ status: "acknowledged" });
+    },
+  });
+  render(<App api={api} />);
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Anomalies (1)" }));
+  const panel = await screen.findByRole("region", { name: "Anomalies" });
+  expect(within(panel).getByText("SGD 27200.00")).toBeInTheDocument();
+  expect(within(panel).getByText(/credits and adjustments make up 100.00%/)).toBeInTheDocument();
+  expect(within(panel).getByText("SGD 4800.00")).toBeInTheDocument(); // the credit/adjustment line
+  await user.type(within(panel).getByLabelText(/Note/), "known adjustment");
+  await user.click(within(panel).getByRole("button", { name: "Acknowledge" }));
+  expect(await within(panel).findByText(/No open anomalies/)).toBeInTheDocument();
+  const sent = calls.find((call) => call.route.endsWith("/acknowledge"))!;
+  expect(sent.body).toEqual({ note: "known adjustment" });
 });
