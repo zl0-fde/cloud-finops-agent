@@ -34,7 +34,7 @@ The personal edition runs on one small server with Docker Compose: the API
 
    ```cron
    15 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm memory-summary
-   30 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm backup
+   30 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm backup && docker compose run --rm backup-upload
    45 2 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm quality-sample
    0 3 * * *   cd /path/to/cloud-finops-agent && docker compose run --rm savings-realisation
    15 3 * * *  cd /path/to/cloud-finops-agent && docker compose run --rm retention
@@ -55,7 +55,10 @@ The personal edition runs on one small server with Docker Compose: the API
    the alerts of the spec (tool failures above 5 % in 5 minutes, P95 latency of
    simple and multi-step questions, failing model replies, failing requests).
    Open it through an SSH tunnel (`ssh -L 9090:127.0.0.1:9090 server`); it is not
-   published. To be paged, add an Alertmanager with your receiver.
+   published. The same profile starts Alertmanager (port 9093, also unpublished):
+   pick a receiver in `deploy/monitoring/alertmanager.yml` (webhook or e-mail) and
+   put its URL or password in a file under `deploy/monitoring/secrets/`, which git
+   ignores. Until then alerts show in its UI but page nobody.
 
 ## Releases: run the published image
 
@@ -79,8 +82,10 @@ package is private until you make it public in the repository's Packages setting
 ## Backups and restore
 
 `backup` writes `backups/finops-<time>.dump` (custom format, checked with
-`pg_restore --list` before it counts) and keeps 14 days. Copy that folder off the
-server. To restore into the running database:
+`pg_restore --list` before it counts) and keeps 14 days. `backup-upload` copies
+new dumps to `BACKUP_S3_URI` (S3, or S3-compatible storage with
+`BACKUP_S3_ENDPOINT`); it never deletes there, so give the bucket a lifecycle rule
+for expiry. To restore into the running database:
 
 ```bash
 docker compose run --rm backup pg_restore --clean --if-exists --no-owner -d "postgresql://finops:<password>@postgres:5432/finops" /backups/<file>
@@ -102,6 +107,4 @@ redirect URI of a public client with PKCE. The Caddy password can then go.
 
 ## Not done for you
 
-- Copying backups off the server.
-- Paging: Prometheus evaluates the alerts; routing them to a phone or chat
-  needs an Alertmanager configured with your receiver.
+- The bucket and credentials for offsite backups, and an Alertmanager receiver.

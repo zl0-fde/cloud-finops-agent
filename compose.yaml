@@ -29,6 +29,17 @@ x-app: &app
 
 x-app-environment: &app-environment
   FINOPS_LOG_FORMAT: json
+  # Notifications (finops_agent/notifications/service.py); secrets in .env only.
+  FINOPS_PUBLIC_URL: ${FINOPS_PUBLIC_URL:-}
+  FINOPS_NOTIFY_WEBHOOK_URL: ${FINOPS_NOTIFY_WEBHOOK_URL:-}
+  FINOPS_SMTP_HOST: ${FINOPS_SMTP_HOST:-}
+  FINOPS_SMTP_PORT: ${FINOPS_SMTP_PORT:-}
+  FINOPS_SMTP_USER: ${FINOPS_SMTP_USER:-}
+  FINOPS_SMTP_PASSWORD: ${FINOPS_SMTP_PASSWORD:-}
+  FINOPS_NOTIFY_FROM: ${FINOPS_NOTIFY_FROM:-}
+  FINOPS_NOTIFY_EMAILS: ${FINOPS_NOTIFY_EMAILS:-}
+  FINOPS_ANOMALY_MIN_PCT: ${FINOPS_ANOMALY_MIN_PCT:-}
+  FINOPS_ANOMALY_MIN_AMOUNT: ${FINOPS_ANOMALY_MIN_AMOUNT:-}
   # Jira instead of the stand-in ticketing system (put the token in .env, never here).
   FINOPS_JIRA_URL: ${FINOPS_JIRA_URL:-}
   FINOPS_JIRA_PROJECT: ${FINOPS_JIRA_PROJECT:-}
@@ -174,6 +185,50 @@ services:
     healthcheck:
       disable: true
 
+  # Cost anomalies in the latest closed month (queues notifications for new ones), daily:
+  #   30 3 * * *  cd /path/to/repo && docker compose run --rm anomalies
+  anomalies:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.anomalies
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  # Notifications: queue late-data notices daily, send the outbox every 5 minutes:
+  #   45 3 * * *   cd /path/to/repo && docker compose run --rm notify-check-data
+  #   */5 * * * *  cd /path/to/repo && docker compose run --rm notify-dispatch
+  notify-check-data:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.notifications check-data
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  notify-dispatch:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    command: python -m finops_agent.notifications dispatch
+    environment:
+      <<: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
   # Nightly backup of the database, from the host's cron:
   #   30 2 * * *  cd /path/to/repo && docker compose run --rm backup
   backup:
@@ -191,6 +246,23 @@ services:
       postgres:
         condition: service_healthy
 
+  # Offsite copy of the dumps (S3 or S3-compatible). Needs BACKUP_S3_URI:
+  #   docker compose run --rm backup && docker compose run --rm backup-upload
+  backup-upload:
+    image: ${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2.27.50}
+    restart: "no"
+    profiles: ["jobs"]
+    entrypoint: ["/bin/sh", "/backup-upload.sh"]
+    environment:
+      BACKUP_S3_URI: ${BACKUP_S3_URI:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    volumes:
+      - ./deploy/backup-upload.sh:/backup-upload.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+
   # Metrics and the alerts of the spec (tool failures, latency). Start with:
   #   docker compose --profile monitoring up -d     -> http://127.0.0.1:9090/alerts
   prometheus:
@@ -203,6 +275,18 @@ services:
       - promdata:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
+
+  # Routes the alerts above to people. Edit deploy/monitoring/alertmanager.yml to
+  # pick a channel; until then alerts show at http://127.0.0.1:9093 only.
+  alertmanager:
+    image: ${ALERTMANAGER_IMAGE:-quay.io/prometheus/alertmanager:v0.28.1}
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ./deploy/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./deploy/monitoring/secrets:/etc/alertmanager/secrets:ro
+    ports:
+      - "127.0.0.1:9093:9093"
 
   # Traces, latency and token counts. Start with:
   #   FINOPS_OTLP_ENDPOINT=http://phoenix:6006/v1/traces docker compose --profile observability up

@@ -70,6 +70,10 @@ jobs:
             quay.io/prometheus/prometheus:v3.5.0 check rules /rules/alerts.yml
           docker run --rm -v "$PWD/deploy/monitoring:/rules:ro" -w /rules --entrypoint promtool \
             quay.io/prometheus/prometheus:v3.5.0 test rules alerts_test.yml
+          docker run --rm -v "$PWD/deploy/monitoring:/cfg:ro" --entrypoint promtool \
+            quay.io/prometheus/prometheus:v3.5.0 check config /cfg/prometheus.yml --syntax-only
+          docker run --rm -v "$PWD/deploy/monitoring:/cfg:ro" --entrypoint amtool \
+            quay.io/prometheus/alertmanager:v0.28.1 check-config /cfg/alertmanager.yml
 
   web:
     runs-on: ubuntu-latest

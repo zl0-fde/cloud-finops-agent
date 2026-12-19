@@ -494,6 +494,47 @@ class AgentService:
             )
         return items
 
+    # ------------------------------------------------------------ who, anomalies
+
+    def me(self, access_token: str) -> dict[str, Any]:
+        """The caller as the API sees them: id, role and data scope (no secret)."""
+        identity = self._verifier.verify(access_token)
+        principal = self._deps.directory.principal_for(identity)  # NotAuthorized: 403
+        return {
+            "user_id": identity.user_id,
+            "role": principal.role,
+            "is_admin": principal.role == "admin",
+            "scope": {
+                "all_data": principal.scope.all_data,
+                "department_codes": list(principal.scope.department_codes),
+                "project_ids": list(principal.scope.project_ids),
+            },
+        }
+
+    def anomalies(self, access_token: str, status: str | None = "open") -> list[dict[str, Any]]:
+        """Cost anomalies within the caller's data scope, newest month first."""
+        identity = self._verifier.verify(access_token)
+        scope = self._deps.directory.principal_for(identity).scope
+        return [
+            item
+            for item in self._deps.store.anomalies(status)
+            if scope.allows_project(item["project_id"], item.get("department_code"))
+        ]
+
+    def acknowledge_anomaly(self, access_token: str, anomaly_id: str, note: str = "") -> None:
+        identity = self._verifier.verify(access_token)
+        scope = self._deps.directory.principal_for(identity).scope
+        visible = {
+            item["anomaly_id"]
+            for item in self._deps.store.anomalies(None)
+            if scope.allows_project(item["project_id"], item.get("department_code"))
+        }
+        if anomaly_id not in visible:
+            raise TaskNotFound(anomaly_id)  # the same answer whether missing or out of scope
+        self._deps.store.acknowledge_anomaly(anomaly_id, identity.user_id, note)
+        self._deps.store.audit(f"anomaly:{anomaly_id}"[:64], identity.user_id, "user",
+                               "anomaly_acknowledged", {"anomaly_id": anomaly_id})  # fmt: skip
+
     def savings(self, access_token: str) -> dict[str, Any]:
         """What carried-out proposals saved, measured from the cost data (admins only).
 

@@ -189,6 +189,27 @@ def build_query_server(
             lambda principal, as_of: service.commitment_coverage(principal, project_id, as_of),
         )
 
+    @server.tool()
+    async def explain_allocation(
+        project_id: ProjectId,
+        period: Annotated[str, Field(description="One closed billing month, YYYY-MM")],
+        ctx: Context,
+    ) -> QueryResult:
+        """How much of the shared cost pool is allocated to a project in a month, and why.
+
+        Follows the shared cost allocation standard (POL-FIN-007): the pool (shared
+        platform projects and cost without a project) is allocated per currency in
+        proportion to direct amortized cost. Returns the project's direct cost, the
+        pool and its items, the allocation share, the allocated amount and the fully
+        loaded cost. Only group totals are shown, never another project's figures.
+        """
+        return await run(
+            ctx,
+            lambda principal, as_of: service.explain_allocation(
+                principal, project_id, period, as_of
+            ),
+        )
+
     return server
 
 

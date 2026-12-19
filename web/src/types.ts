@@ -173,3 +173,45 @@ export interface QualityReview {
   intent: string | null;
   proposals: { proposal_id: string; status: string; ticket_key: string | null }[];
 }
+
+export interface Me {
+  user_id: string;
+  role: string;
+  is_admin: boolean;
+  scope: { all_data: boolean; department_codes: string[]; project_ids: string[] };
+}
+
+export interface Decomposition {
+  currency: string;
+  total_prev: string;
+  total_curr: string;
+  total_change: string;
+  usage_change: string;
+  rate_change: string;
+  credit_adjustment_change: string;
+  other_change: string;
+  one_off_dominant?: boolean;
+}
+
+export interface Anomaly {
+  anomaly_id: string;
+  project_id: string;
+  department_code: string | null;
+  service: string | null;
+  period: string;
+  currency: string;
+  baseline: string;
+  actual: string;
+  increase: string;
+  increase_pct: string;
+  explanation: {
+    compared_with?: string;
+    decomposition?: Decomposition[];
+    notes?: string[];
+    top_changes?: { name: string; value: string; fact_id: string }[];
+  };
+  fact_ids: string[];
+  status: "open" | "acknowledged";
+  acknowledged_by: string | null;
+  note: string | null;
+}

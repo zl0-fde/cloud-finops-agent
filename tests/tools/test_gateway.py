@@ -57,6 +57,7 @@ def test_each_role_sees_only_its_tools(stack):
     assert [spec["name"] for spec in gateway.tool_specs("cost_analysis")] == [
         "compare_periods",
         "data_availability",
+        "explain_allocation",
         "query_cost",
     ]
     assert [spec["name"] for spec in gateway.tool_specs("intake")] == [
@@ -152,7 +153,7 @@ def test_every_call_is_audited_without_the_token(stack):
 def test_tools_convert_to_langchain_tools_for_model_binding(stack):
     gateway, _, _ = stack
     names = sorted(tool.name for tool in gateway.langchain_tools("cost_analysis"))
-    assert names == ["compare_periods", "data_availability", "query_cost"]
+    assert names == ["compare_periods", "data_availability", "explain_allocation", "query_cost"]
 
 
 def test_gateway_must_be_started():

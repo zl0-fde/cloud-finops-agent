@@ -4,6 +4,8 @@
 import type { AuthConfig } from "./oidc";
 import type {
   AgentResponse,
+  Anomaly,
+  Me,
   CostBasis,
   DemoUser,
   Memory,
@@ -156,6 +158,28 @@ export class Api {
         method: "POST",
         headers: this.headers(token, true),
         body: JSON.stringify({ action, proposal_ids: proposalIds, edits }),
+      }),
+    );
+  }
+
+  /** Who the caller is to the API: role and data scope. */
+  async me(token: string): Promise<Me> {
+    return check<Me>(await this.fetcher(`${this.base}/v1/me`, { headers: this.headers(token) }));
+  }
+
+  /** Cost anomalies in the caller's data scope. */
+  async anomalies(token: string, status: "open" | "acknowledged" | "all" = "open"): Promise<Anomaly[]> {
+    return check<Anomaly[]>(
+      await this.fetcher(`${this.base}/v1/anomalies?status=${status}`, { headers: this.headers(token) }),
+    );
+  }
+
+  async acknowledge(token: string, anomalyId: string, note: string): Promise<void> {
+    await check(
+      await this.fetcher(`${this.base}/v1/anomalies/${encodeURIComponent(anomalyId)}/acknowledge`, {
+        method: "POST",
+        headers: this.headers(token, true),
+        body: JSON.stringify({ note }),
       }),
     );
   }

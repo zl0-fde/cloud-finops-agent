@@ -54,6 +54,7 @@ from finops_agent.graph.proposals import apply_edit, build_drafts, ticket_argume
 from finops_agent.graph.state import AgentState, Dependencies, RunContext
 from finops_agent.identity.directory import NotAuthorized
 from finops_agent.memory.user_memory import UserMemory
+from finops_agent.notifications.service import notify_ticket_raised
 from finops_agent.observability.tracing import current_trace_id, set_attributes, start_span
 from finops_agent.query_service.cost_basis import BASIS_LABEL, resolve_cost_basis
 from finops_agent.query_service.periods import (
@@ -97,7 +98,12 @@ _OBJECTIVES = {
     "optimization": frozenset({"candidates"}),
     "policy": frozenset({"policy"}),
 }
-_SINGLE_STEP = ("total", "change", "policy")
+_SINGLE_STEP = ("total", "change", "policy", "allocation")
+# A cost question about shared cost and its allocation (POL-FIN-007) rather than the
+# project's own (direct) cost. Decided here, in code, not by the model.
+_ASKS_ALLOCATION = re.compile(
+    r"fully[- ]loaded|shared cost|allocat|overhead|share of (?:the )?(?:shared|common)", re.I
+)
 _PASSAGE_FIELDS = (
     "passage_id",
     "document_id",
@@ -741,6 +747,24 @@ def build_graph(deps: Dependencies, checkpointer: Any, store: Any = None) -> Any
     def plan(state: AgentState) -> dict[str, Any]:
         """Choose the path. A simple lookup goes straight to the cost analysis agent."""
         intent = state["intent"]
+        params = state.get("params") or {}
+        if (
+            intent == "simple_lookup"
+            and _ASKS_ALLOCATION.search(state["request"]["question"])
+            and params.get("project_id")
+            and params.get("period_start") == params.get("period_end")
+        ):
+            # Allocation is defined per closed month and per project, on the amortized
+            # basis (POL-FIN-007), whatever basis the wording would otherwise suggest.
+            return {
+                "plan": [{"agent": "cost_analysis", "objective": "allocation"}],
+                "params": {
+                    **params,
+                    "allocation": True,
+                    "cost_basis": "effective_cost",
+                    "basis_label": BASIS_LABEL["effective_cost"],
+                },
+            }
         if intent == "simple_lookup":
             return {"plan": [{"agent": "cost_analysis", "objective": "total"}]}
         if intent == "cost_change":
@@ -1489,6 +1513,8 @@ def build_graph(deps: Dependencies, checkpointer: Any, store: Any = None) -> Any
                     store.update_proposal(
                         proposal_id, status="submitted", ticket_key=draft.ticket_key
                     )
+                    # Written to the outbox by code (never by a model), once per proposal.
+                    notify_ticket_raised(store, store.get_proposal(proposal_id), draft.ticket_key)
                     results.append(
                         {
                             "proposal_id": proposal_id,

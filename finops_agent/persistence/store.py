@@ -151,6 +151,48 @@ savings_realisation = Table(
     Column("updated_at", String(40), nullable=False),
 )
 
+# Cost anomalies (finops_agent/anomalies). Amounts are decimal strings from the cost
+# data, with their fact ids; the explanation is the code-computed change breakdown.
+cost_anomalies = Table(
+    "cost_anomalies",
+    metadata,
+    Column("anomaly_id", String(160), primary_key=True),
+    Column("project_id", String(64), nullable=False, index=True),
+    Column("department_code", String(32)),
+    Column("service", String(128)),  # None: the whole project
+    Column("period", String(7), nullable=False),
+    Column("currency", String(3), nullable=False),
+    Column("baseline", String(32), nullable=False),
+    Column("actual", String(32), nullable=False),
+    Column("increase", String(32), nullable=False),
+    Column("increase_pct", String(16), nullable=False),
+    Column("explanation", Text, nullable=False),  # JSON
+    Column("fact_ids", Text, nullable=False, default="[]"),
+    Column("query_ids", Text, nullable=False, default="[]"),
+    Column("status", String(16), nullable=False, index=True),  # open | acknowledged
+    Column("acknowledged_by", String(128)),
+    Column("note", Text),
+    Column("detected_at", String(40), nullable=False),
+    Column("updated_at", String(40), nullable=False),
+)
+
+# Notifications waiting to be sent, and what happened to them (finops_agent/notifications).
+notifications = Table(
+    "notifications",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("dedup_key", String(200), nullable=False, unique=True),
+    Column("kind", String(32), nullable=False),
+    Column("department_code", String(32)),
+    Column("subject", String(200), nullable=False),
+    Column("body", Text, nullable=False),
+    Column("status", String(16), nullable=False, index=True),  # pending | sent | failed
+    Column("attempts", Integer, nullable=False, default=0),
+    Column("last_error", String(200)),
+    Column("created_at", String(40), nullable=False),
+    Column("sent_at", String(40)),
+)
+
 # Model use per user per day (UTC), for the daily token budget. Counts only.
 user_daily_usage = Table(
     "user_daily_usage",
@@ -845,3 +887,116 @@ class Store:
                 }
                 for row in connection.execute(query).mappings()
             ]
+
+    # ----------------------------------------------------------- cost anomalies
+
+    def save_anomaly(self, record: dict[str, Any]) -> bool:
+        """Store a newly found anomaly. Returns False if it was already known
+        (an anomaly keeps the status a person gave it)."""
+        from sqlalchemy.exc import IntegrityError
+
+        now = _now()
+        values = {
+            **record,
+            "explanation": json.dumps(record["explanation"], sort_keys=True, default=str),
+            "fact_ids": json.dumps(record.get("fact_ids", [])),
+            "query_ids": json.dumps(record.get("query_ids", [])),
+            "status": "open",
+            "detected_at": now,
+            "updated_at": now,
+        }
+        try:
+            with self.engine.begin() as connection:
+                connection.execute(cost_anomalies.insert().values(**values))
+        except IntegrityError:
+            return False
+        return True
+
+    def anomalies(self, status: str | None = None) -> list[dict[str, Any]]:
+        query = select(cost_anomalies).order_by(
+            cost_anomalies.c.period.desc(), cost_anomalies.c.anomaly_id
+        )
+        if status:
+            query = query.where(cost_anomalies.c.status == status)
+        with self.engine.connect() as connection:
+            return [
+                {
+                    **dict(row),
+                    "explanation": json.loads(row["explanation"]),
+                    "fact_ids": json.loads(row["fact_ids"]),
+                    "query_ids": json.loads(row["query_ids"]),
+                }
+                for row in connection.execute(query).mappings()
+            ]
+
+    def acknowledge_anomaly(self, anomaly_id: str, user_id: str, note: str = "") -> None:
+        with self.engine.begin() as connection:
+            result = connection.execute(
+                cost_anomalies.update()
+                .where(cost_anomalies.c.anomaly_id == anomaly_id)
+                .values(status="acknowledged", acknowledged_by=user_id, note=note or None,
+                        updated_at=_now())
+            )  # fmt: skip
+        if not result.rowcount:
+            raise KeyError(anomaly_id)
+
+    # ------------------------------------------------------------ notifications
+
+    def enqueue_notification(
+        self, *, dedup_key: str, kind: str, subject: str, body: str,
+        department_code: str | None = None,
+    ) -> bool:  # fmt: skip
+        """Queue a notification once per ``dedup_key``. Returns False if already queued."""
+        from sqlalchemy.exc import IntegrityError
+
+        try:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    notifications.insert().values(
+                        dedup_key=dedup_key,
+                        kind=kind,
+                        department_code=department_code,
+                        subject=subject[:200],
+                        body=body,
+                        status="pending",
+                        attempts=0,
+                        created_at=_now(),
+                    )  # fmt: skip
+                )
+        except IntegrityError:
+            return False
+        return True
+
+    def pending_notifications(self, max_attempts: int, limit: int = 100) -> list[dict[str, Any]]:
+        query = (
+            select(notifications)
+            .where(notifications.c.status == "pending", notifications.c.attempts < max_attempts)
+            .order_by(notifications.c.id)
+            .limit(limit)
+        )
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(query).mappings()]
+
+    def mark_notification(
+        self, notification_id: int, *, sent: bool, error: str | None = None,
+        max_attempts: int = 5,
+    ) -> None:  # fmt: skip
+        with self.engine.begin() as connection:
+            row = connection.execute(
+                select(notifications.c.attempts).where(notifications.c.id == notification_id)
+            ).scalar_one()
+            attempts = row + 1
+            status = "sent" if sent else ("failed" if attempts >= max_attempts else "pending")
+            connection.execute(
+                notifications.update()
+                .where(notifications.c.id == notification_id)
+                .values(status=status, attempts=attempts, last_error=(error or "")[:200] or None,
+                        sent_at=_now() if sent else None)
+            )  # fmt: skip
+
+    def notifications_list(self, status: str | None = None) -> list[dict[str, Any]]:
+        query = select(notifications).order_by(notifications.c.id)
+        if status:
+            query = query.where(notifications.c.status == status)
+        with self.engine.connect() as connection:
+            return [dict(row) for row in connection.execute(query).mappings()]

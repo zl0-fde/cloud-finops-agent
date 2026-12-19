@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 import uuid
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from finops_agent.contracts.money import round_cents, to_decimal
@@ -52,6 +52,9 @@ RESOURCE_RELATION = "dim_resource"
 BUDGET_RELATION = "ref_budget"
 COVERAGE_RELATION = "ref_commitment_coverage"
 _ALL_DATA = DataScope(all_data=True)
+# The shared cost pool of POL-FIN-007: shared platform projects and unattributed cost.
+SHARED_PROJECT_PREFIX = "PRJ-SHARED-"
+UNATTRIBUTED_PROJECT = "UNKNOWN"
 
 
 class _Call:
@@ -708,6 +711,91 @@ class QueryService:
         """Commitments that can cover the project's accounts, in the latest closed month."""
         call = _Call(self, principal, as_of)
         return self._guarded(call, lambda: self._commitment_coverage(call, project_id))
+
+    def explain_allocation(
+        self, principal: Principal, project_id: str, period: str, as_of: date
+    ) -> QueryResult:
+        """The project's share of the shared cost pool in one closed month (POL-FIN-007)."""
+        call = _Call(self, principal, as_of)
+        return self._guarded(call, lambda: self._explain_allocation(call, project_id, period))
+
+    def _explain_allocation(self, call: _Call, project_id: str, period: str) -> QueryResult:
+        """POL-FIN-007 section 3, computed: each closed month the shared pool (shared
+        platform projects and cost without a project) is allocated per currency in
+        proportion to each project's direct amortized cost.
+
+        Only group totals are returned, never another project's figures.
+        """
+        self._project_in_scope(call, project_id)
+        if project_id.startswith(SHARED_PROJECT_PREFIX):
+            raise QueryRejected("invalid_request", f"{project_id} is part of the shared pool.")
+        providers = self._providers(call, {"project_id": (project_id,)}) or []
+        unclosed = self._unclosed(call, providers, (period,)) if providers else None
+        if unclosed is not None:
+            return unclosed
+        relation = f"{self.schema}.agg_daily_cost"
+        pool = "(project_id LIKE ? OR project_id = ? OR project_id IS NULL)"
+        totals = call.run(
+            BuiltQuery(
+                f"SELECT currency, "
+                f"SUM(CASE WHEN project_id = ? THEN effective_cost ELSE 0 END) AS direct, "
+                f"SUM(CASE WHEN {pool} THEN effective_cost ELSE 0 END) AS pool, "
+                f"SUM(CASE WHEN NOT {pool} THEN effective_cost ELSE 0 END) AS all_direct "
+                f"FROM {relation} WHERE billing_period = ? GROUP BY currency ORDER BY currency",
+                (project_id, f"{SHARED_PROJECT_PREFIX}%", UNATTRIBUTED_PROJECT,
+                 f"{SHARED_PROJECT_PREFIX}%", UNATTRIBUTED_PROJECT, period),
+                "agg_daily_cost",
+            )
+        )  # fmt: skip
+        items = call.run(
+            BuiltQuery(
+                f"SELECT currency, COALESCE(project_id, ?) AS source, service, "
+                f"SUM(effective_cost) AS amount FROM {relation} "
+                f"WHERE billing_period = ? AND {pool} GROUP BY ALL ORDER BY amount DESC",
+                (UNATTRIBUTED_PROJECT, period, f"{SHARED_PROJECT_PREFIX}%",
+                 UNATTRIBUTED_PROJECT),
+                "agg_daily_cost",
+            )
+        )  # fmt: skip
+        rows: list[dict[str, Any]] = []
+        for row in totals.rows:
+            direct = to_decimal(row["direct"])
+            if direct == 0:
+                continue
+            currency = row["currency"]
+            pool_total, all_direct = to_decimal(row["pool"]), to_decimal(row["all_direct"])
+            share = (direct / all_direct) if all_direct else Decimal("0")
+            allocated = (pool_total * share).quantize(Decimal("0.01"), ROUND_HALF_UP)
+            qid = totals.query_id
+            common = {"metric": "effective_cost", "period": period, "query_id": qid}
+            call.fact("direct cost", direct, currency, **common)
+            call.fact("shared pool", pool_total, currency, **common)
+            call.fact("all projects' direct cost", all_direct, currency, **common)
+            call.fact("allocation share", (share * 100).quantize(Decimal("0.01"), ROUND_HALF_UP),
+                      "percent", query_id=qid, period=period)  # fmt: skip
+            call.fact("allocated shared cost", allocated, currency, **common)
+            call.fact("fully loaded cost", direct + allocated, currency, **common)
+            for item in items.rows:
+                if item["currency"] != currency:
+                    continue
+                kind = "untagged" if item["source"] == UNATTRIBUTED_PROJECT else item["source"]
+                call.fact(f"shared pool item: {kind}, {item['service']}",
+                          item["amount"], currency, metric="effective_cost", period=period,
+                          query_id=items.query_id,
+                          dimensions={"source": kind, "service": item["service"]})  # fmt: skip
+            rows.append({"currency": currency, "project_id": project_id, "period": period})
+        if not rows:
+            return call.result("no_data", message=f"{project_id} has no direct cost in {period}.")
+        return call.result(
+            "ok",
+            rows=rows,
+            notes=[
+                "Allocated per POL-FIN-007 section 3: the shared pool is allocated every closed "
+                "month, per currency, in proportion to each project's direct cost on the "
+                "amortized basis. Project figures are quoted without allocated shared cost "
+                "unless the fully loaded cost is asked for."
+            ],
+        )
 
     def _project_in_scope(self, call: _Call, project_id: str) -> dict[str, Any]:
         """The project row, if the caller may see it. Raises otherwise."""
