@@ -1,0 +1,3 @@
+project_id,project_name,owning_department_code,start_date,end_date,aliases,owner_employee_id
+PRJ-0001,Example Imaging Archive,RAD,2024-01-01,,image archive|PACS,E10001
+PRJ-SHARED-NET,Shared Network,RAD,2023-01-01,,,

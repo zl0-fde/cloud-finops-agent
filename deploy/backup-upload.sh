@@ -10,7 +10,7 @@
 set -eu
 : "${BACKUP_S3_URI:?BACKUP_S3_URI is required, e.g. s3://my-bucket/finops}"
 DIR="${BACKUP_PATH:-/backups}"
-set -- s3 sync "$DIR" "$BACKUP_S3_URI" --exclude '*' --include 'finops-*.dump' --only-show-errors
+set -- s3 sync "$DIR" "$BACKUP_S3_URI" --exclude '*' --include 'finops-*.dump' --include 'gold-*.duckdb.gz' --only-show-errors
 if [ -n "${BACKUP_S3_ENDPOINT:-}" ]; then
   set -- --endpoint-url "$BACKUP_S3_ENDPOINT" "$@"
 fi

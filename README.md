@@ -20,6 +20,7 @@ python -m venv .venv
 ```
 
 - `finops_agent.synthetic`: generates the synthetic Gold data (DuckDB) under `build/gold/`.
+- `finops_agent.ingestion`: loads real bills in the FOCUS format into Gold instead. Each month must pass its checks and reconcile to the invoices before it is published. See `deploy/README.md`, "Real billing data".
 - `finops_agent.runtime.demo`: 7 scenarios: two cost bases for one project, two projects sharing a name, a project outside the caller's scope, a credit that looks like a usage drop, last month asked before it is closed, a policy that changed between versions, and a combined analysis.
 - `finops_agent.evals`: offline evaluation (Golden Set, retrieval ablation, authorization-bypass and injection cases). The report is written to `build/evals/report.json`; the exit code is 1 if the release gate fails. `--plant-wrong-amount` puts one wrong amount into one answer to show the gate fails (CI runs it).
 
@@ -106,6 +107,7 @@ Per user, in the LangGraph Store (`PostgresStore`; `InMemoryStore` in tests), na
 finops_agent/
   contracts/          Pydantic models exchanged between services
   synthetic/          Synthetic Gold data and failure scenarios
+  ingestion/          FOCUS billing exports into Gold: checks, invoice reconciliation, register
   query_service/      Semantic catalog, SQL builder, executor, query service, MCP server
   retrieval_service/  Document parsing, chunking, indexing, retrieval, reranking, synthetic policy documents, MCP server
   ticketing/          Fake Jira

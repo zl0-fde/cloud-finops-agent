@@ -64,7 +64,7 @@ def test_late_data_shows_on_readiness_and_metrics_without_making_the_service_unr
     from finops_agent.api import serve
 
     original = serve.ensure_gold
-    serve.ensure_gold = lambda path: path  # keep the edited file as it is
+    serve.ensure_gold = lambda path, **_: path  # keep the edited file as it is
     try:
         with TestClient(create_served_app(env)) as client:
             ready = client.get("/readyz")

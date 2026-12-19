@@ -42,3 +42,5 @@ crash.*.log
 
 # Local database backups.
 /backups/
+# Billing exports and registers for the ingest job.
+/imports/

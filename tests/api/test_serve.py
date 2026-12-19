@@ -177,3 +177,13 @@ def test_the_built_ui_is_served_at_the_root_without_hiding_the_api(gold_path, tm
         assert client.get("/healthz").json() == {"status": "ok"}
         assert client.post("/v1/questions", json={"question": JULY}).status_code == 401
     assert ServeSettings.from_env({"FINOPS_WEB_DIR": str(tmp_path / "missing")}).web_dir is None
+
+
+def test_real_data_mode_never_builds_synthetic_gold(tmp_path):
+    settings = ServeSettings.from_env({"FINOPS_GOLD_SYNTHETIC": "0"})
+    assert settings.synthetic_gold is False
+    assert ServeSettings.from_env({}).synthetic_gold is True
+    missing = tmp_path / "gold" / "finops.duckdb"
+    with pytest.raises(FileNotFoundError, match="finops_agent.ingestion"):
+        ensure_gold(missing, synthetic=False)
+    assert not missing.exists()

@@ -49,7 +49,51 @@ class DuckDBExecutor:
                 f"Gold database not found at {self._path}. "
                 "Build it with: python -m finops_agent.synthetic"
             )
+        # Queries in flight, and a condition to wait for them when the file changes.
+        self._active = 0
+        self._swapping = False
+        self._changed = threading.Condition()
+        self._identity = self._file_identity()
         self._connection = duckdb.connect(str(self._path), read_only=True)
+
+    def _file_identity(self) -> tuple[int, int] | None:
+        try:
+            stat = self._path.stat()
+        except FileNotFoundError:
+            return None
+        return (stat.st_ino, stat.st_mtime_ns)
+
+    def _begin(self) -> duckdb.DuckDBPyConnection:
+        """Register a query and return the connection to the file now at the path.
+
+        The billing import replaces the file atomically. An open connection keeps
+        reading the old copy, and DuckDB hands a new connection to the same path the
+        database already open in this process, so the old connection must be closed
+        first: new queries wait while the ones in flight finish (they are bounded by
+        their timeout), then the file is opened again.
+        """
+        with self._changed:
+            while self._swapping:
+                self._changed.wait()
+            identity = self._file_identity()
+            if identity is not None and identity != self._identity:
+                self._swapping = True
+                try:
+                    while self._active:
+                        self._changed.wait()
+                    self._connection.close()
+                    self._connection = duckdb.connect(str(self._path), read_only=True)
+                    self._identity = identity
+                finally:
+                    self._swapping = False
+                    self._changed.notify_all()
+            self._active += 1
+            return self._connection
+
+    def _end(self) -> None:
+        with self._changed:
+            self._active -= 1
+            self._changed.notify_all()
 
     def close(self) -> None:
         self._connection.close()
@@ -57,8 +101,21 @@ class DuckDBExecutor:
     def execute(
         self, sql: str, params: tuple[str, ...], *, timeout_seconds: float
     ) -> ExecutionResult:
+        connection = self._begin()
+        try:
+            return self._run(connection, sql, params, timeout_seconds)
+        finally:
+            self._end()
+
+    def _run(
+        self,
+        connection: duckdb.DuckDBPyConnection,
+        sql: str,
+        params: tuple[str, ...],
+        timeout_seconds: float,
+    ) -> ExecutionResult:
         # A cursor per call keeps concurrent tool calls from sharing state.
-        cursor = self._connection.cursor()
+        cursor = connection.cursor()
         timed_out = threading.Event()
 
         def cancel() -> None:
