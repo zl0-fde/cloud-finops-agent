@@ -19,6 +19,7 @@ tests:
           - exp_labels: {severity: page}
             exp_annotations:
               summary: More than 5% of tool calls failed over the last 5 minutes.
+              runbook_url: https://github.com/zl0-fde/cloud-finops-agent/blob/main/docs/runbook.md#finopstoolfailureratehigh
   - name: a few failures among many calls stay quiet
     interval: 1m
     input_series:
@@ -46,6 +47,7 @@ tests:
           - exp_labels: {severity: ticket}
             exp_annotations:
               summary: P95 latency of simple questions is above 10 seconds.
+              runbook_url: https://github.com/zl0-fde/cloud-finops-agent/blob/main/docs/runbook.md#finopssimplequestionsslow
   - name: API down
     interval: 1m
     input_series:
@@ -58,6 +60,7 @@ tests:
           - exp_labels: {severity: page, job: finops-api}
             exp_annotations:
               summary: The FinOps Agent API is not answering /metrics.
+              runbook_url: https://github.com/zl0-fde/cloud-finops-agent/blob/main/docs/runbook.md#finopsapidown
   - name: late cost data
     interval: 1m
     input_series:
@@ -72,3 +75,30 @@ tests:
           - exp_labels: {severity: ticket, provider: AZURE}
             exp_annotations:
               summary: "Cost data for AZURE is behind its publication deadline."
+              runbook_url: https://github.com/zl0-fde/cloud-finops-agent/blob/main/docs/runbook.md#finopscostdatalate
+  - name: model spend above 5 cents a request
+    interval: 1m
+    input_series:
+      - series: 'finops_model_cost_usd_total{model="m"}'
+        values: '0+0.4x150'
+      - series: 'finops_requests_total{action="ask",status="completed",intent="simple_lookup"}'
+        values: '0+5x150'
+    alert_rule_test:
+      - eval_time: 125m
+        alertname: FinopsCostPerRequestHigh
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations:
+              summary: Model spend per request is above 5 US cents over the last hour.
+              runbook_url: https://github.com/zl0-fde/cloud-finops-agent/blob/main/docs/runbook.md#finopscostperrequesthigh
+  - name: model spend within target stays quiet
+    interval: 1m
+    input_series:
+      - series: 'finops_model_cost_usd_total{model="m"}'
+        values: '0+0.1x150'
+      - series: 'finops_requests_total{action="ask",status="completed",intent="simple_lookup"}'
+        values: '0+5x150'
+    alert_rule_test:
+      - eval_time: 125m
+        alertname: FinopsCostPerRequestHigh
+        exp_alerts: []

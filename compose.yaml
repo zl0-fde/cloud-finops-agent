@@ -282,6 +282,46 @@ services:
       postgres:
         condition: service_healthy
 
+  # Weekly restore drill (docs/runbook.md): restore the newest backup into a scratch
+  # database, compare it with the live system, then remove it:
+  #   0 4 * * 0  cd /path/to/repo && (docker compose run --rm restore-drill restore \
+  #     && docker compose run --rm restore-verify); docker compose run --rm restore-drill drop
+  restore-drill:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: "no"
+    profiles: ["jobs"]
+    entrypoint: ["/bin/sh", "/restore-drill.sh"]
+    environment:
+      DATABASE_URL: postgresql://finops:${POSTGRES_PASSWORD:-finops-local-only}@postgres:5432/finops
+      BACKUP_MAX_AGE_HOURS: ${BACKUP_MAX_AGE_HOURS:-26}
+    volumes:
+      - ./deploy/restore-drill.sh:/restore-drill.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  restore-verify:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        python -m finops_agent.persistence.restore_drill
+        --restored postgresql://finops:${POSTGRES_PASSWORD:-finops-local-only}@postgres:5432/finops_restore_drill
+        $$( [ -f /backups/.drill/gold.duckdb ] && echo --restored-gold /backups/.drill/gold.duckdb )
+    environment:
+      <<: *app-environment
+    volumes:
+      - appdata:/data
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
   # Offsite copy of the dumps (S3 or S3-compatible). Needs BACKUP_S3_URI:
   #   docker compose run --rm backup && docker compose run --rm backup-upload
   backup-upload:
