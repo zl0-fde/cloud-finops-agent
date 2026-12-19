@@ -543,3 +543,31 @@ def test_audit_trail_records_the_whole_request(runtime):
     assert {item["ref_id"] for item in task["evidence"]} == {
         fact["fact_id"] for fact in response.facts
     }
+
+
+# --------------------------------------------------------------- shared cost allocation
+
+
+@pytest.mark.parametrize("runtime", ["2026-06-22"], indirect=True)
+def test_fully_loaded_cost_cites_the_policy_and_every_figure(runtime):
+    response = runtime.service.ask(
+        runtime.token_for(PROJECT_OWNER), "What is the fully loaded cost of PRJ-0102 in May 2026?"
+    )
+
+    assert (response.status, response.outcome) == ("completed", "answered")
+    assert [call["tool"] for call in response.tool_calls] == [
+        "resolve_project",
+        "explain_allocation",
+    ]
+    assert response.validation["passed"] is True
+    assert "POL-FIN-007" in response.answer
+    assert "amortized" in response.answer
+    assert "SGD 87,504.17" in response.answer
+
+
+@pytest.mark.parametrize("runtime", ["2026-06-22"], indirect=True)
+def test_plain_cost_question_does_not_trigger_allocation(runtime):
+    response = runtime.service.ask(
+        runtime.token_for(PROJECT_OWNER), "How much did PRJ-0102 spend in May 2026?"
+    )
+    assert "explain_allocation" not in [call["tool"] for call in response.tool_calls]

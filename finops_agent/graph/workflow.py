@@ -98,7 +98,12 @@ _OBJECTIVES = {
     "optimization": frozenset({"candidates"}),
     "policy": frozenset({"policy"}),
 }
-_SINGLE_STEP = ("total", "change", "policy")
+_SINGLE_STEP = ("total", "change", "policy", "allocation")
+# A cost question about shared cost and its allocation (POL-FIN-007) rather than the
+# project's own (direct) cost. Decided here, in code, not by the model.
+_ASKS_ALLOCATION = re.compile(
+    r"fully[- ]loaded|shared cost|allocat|overhead|share of (?:the )?(?:shared|common)", re.I
+)
 _PASSAGE_FIELDS = (
     "passage_id",
     "document_id",
@@ -742,6 +747,24 @@ def build_graph(deps: Dependencies, checkpointer: Any, store: Any = None) -> Any
     def plan(state: AgentState) -> dict[str, Any]:
         """Choose the path. A simple lookup goes straight to the cost analysis agent."""
         intent = state["intent"]
+        params = state.get("params") or {}
+        if (
+            intent == "simple_lookup"
+            and _ASKS_ALLOCATION.search(state["request"]["question"])
+            and params.get("project_id")
+            and params.get("period_start") == params.get("period_end")
+        ):
+            # Allocation is defined per closed month and per project, on the amortized
+            # basis (POL-FIN-007), whatever basis the wording would otherwise suggest.
+            return {
+                "plan": [{"agent": "cost_analysis", "objective": "allocation"}],
+                "params": {
+                    **params,
+                    "allocation": True,
+                    "cost_basis": "effective_cost",
+                    "basis_label": BASIS_LABEL["effective_cost"],
+                },
+            }
         if intent == "simple_lookup":
             return {"plan": [{"agent": "cost_analysis", "objective": "total"}]}
         if intent == "cost_change":

@@ -110,6 +110,9 @@ def _clean_name(name: str) -> str | None:
     return " ".join(words)
 
 
+ALL_DIRECT = "all projects' direct cost"
+
+
 class ScriptedReasoner:
     def __init__(self, model_id: str, faults: dict[str, list[str]] | None = None) -> None:
         self.model_id = model_id
@@ -246,6 +249,15 @@ class ScriptedReasoner:
             filters["project_id"] = [params["project_id"]]
         group_by = list(params.get("group_by") or [])
 
+        if payload["objective"] == "allocation":
+            if payload.get("executed"):
+                return {"action": "finish", "reason": "allocation explained"}
+            return {
+                "action": "call",
+                "tool": "explain_allocation",
+                "arguments": {"project_id": params["project_id"], "period": params["period_end"]},
+                "reason": "shared cost allocation for the project and month",
+            }
         if payload["objective"] == "change":
             tool = "compare_periods"
             arguments: dict[str, Any] = {
@@ -613,6 +625,8 @@ class ScriptedReasoner:
             fault = fault if fault in {"omit_basis", "wrong_amount", "ignore_credit"} else None
         if payload["mode"] == "cost_change":
             text, used = self._change_answer(payload, fault)
+        elif payload["params"].get("allocation"):
+            text, used = self._allocation_answer(payload)
         else:
             text, used = self._lookup_answer(payload, fault)
         if fault == "wrong_amount":
@@ -629,6 +643,40 @@ class ScriptedReasoner:
         if fault == "unsupported_claim":
             text += " " + UNSUPPORTED_CLAIM
         return {"text": text, "fact_ids": used}
+
+    def _allocation_answer(self, payload: dict[str, Any]) -> tuple[str, list[str]]:
+        params, facts = payload["params"], payload["facts"]
+        used: list[str] = []
+
+        def cite(fact: dict[str, Any]) -> str:
+            used.append(fact["fact_id"])
+            if fact["unit"] == "percent":
+                return f"{Decimal(str(fact['value'])):.2f}% [{fact['fact_id']}]"
+            return f"{_money(fact['value'], fact['unit'])} [{fact['fact_id']}]"
+
+        by_name = {}
+        for fact in facts:
+            by_name.setdefault(fact["name"], fact)
+        if "fully loaded cost" not in by_name:
+            return "No allocation could be computed for this project and month.", used
+        items = [fact for fact in facts if fact["name"].startswith("shared pool item")]
+        pool = "; ".join(
+            f"{fact['dimensions'].get('source')} {fact['dimensions'].get('service')} {cite(fact)}"
+            for fact in items
+        )
+        text = (
+            f"On the {params['basis_label']}, {self._subject(params)} had direct cost of "
+            f"{cite(by_name['direct cost'])} in {params['period_end']}. Under POL-FIN-007 the "
+            f"shared pool of {cite(by_name['shared pool'])} is allocated in proportion to "
+            f"direct cost: the project's share of all projects' direct cost "
+            f"({cite(by_name[ALL_DIRECT])}) is "
+            f"{cite(by_name['allocation share'])}, so {cite(by_name['allocated shared cost'])} "
+            f"of shared cost is allocated to it, and its fully loaded cost is "
+            f"{cite(by_name['fully loaded cost'])}."
+        )
+        if pool:
+            text += f" The shared pool is made of: {pool}."
+        return text, used
 
     @staticmethod
     def _subject(params: dict[str, Any]) -> str:

@@ -7,7 +7,7 @@ arithmetic are enforced in code, and each answer is checked after it is written.
 
 from __future__ import annotations
 
-PROMPT_VERSION = "2026.12.1"
+PROMPT_VERSION = "2026.12.2"
 
 TRIAGE = """\
 You classify one question for a cloud cost assistant and extract its parameters.
@@ -49,6 +49,8 @@ Rules:
   and read the split before breaking it down further.
 - If a call is rejected as invalid, fix the arguments once. If it is denied, finish.
 - Do not repeat a call you already made. Finish when the objective is met.
+- For the objective "allocation" (shared cost, fully loaded cost), call explain_allocation
+  once with the confirmed project_id and the month (period_end).
 """
 
 COMPOSE_ANSWER = """\
@@ -71,6 +73,10 @@ Rules:
   change in usage, and name the original billing month.
 - Keep facts, likely causes and open questions apart. Do not suggest actions.
 - Never add amounts in different currencies.
+- If params.allocation is true, the question is about shared cost: state the project's
+  direct cost, the shared pool, the allocation share, the allocated shared cost and the
+  fully loaded cost, each from its fact, say the allocation follows POL-FIN-007 (in
+  proportion to direct amortized cost), and name what the pool is made of.
 - If "violations" is present, the previous draft failed those checks. Fix exactly those.
 """
 

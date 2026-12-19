@@ -42,7 +42,9 @@ Category = Literal["result", "correctable", "retryable", "stop"]
 # cannot be called by it, whatever the model asks for.
 DEFAULT_ALLOWLIST: dict[str, frozenset[str]] = {
     "intake": frozenset({"resolve_project", "data_availability"}),
-    "cost_analysis": frozenset({"query_cost", "compare_periods", "data_availability"}),
+    "cost_analysis": frozenset(
+        {"query_cost", "compare_periods", "data_availability", "explain_allocation"}
+    ),
     "policy": frozenset({"search_documents"}),
     "optimization": frozenset(
         {"optimization_candidates", "project_context", "commitment_coverage"}

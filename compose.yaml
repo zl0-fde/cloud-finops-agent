@@ -246,6 +246,23 @@ services:
       postgres:
         condition: service_healthy
 
+  # Offsite copy of the dumps (S3 or S3-compatible). Needs BACKUP_S3_URI:
+  #   docker compose run --rm backup && docker compose run --rm backup-upload
+  backup-upload:
+    image: ${AWS_CLI_IMAGE:-public.ecr.aws/aws-cli/aws-cli:2.27.50}
+    restart: "no"
+    profiles: ["jobs"]
+    entrypoint: ["/bin/sh", "/backup-upload.sh"]
+    environment:
+      BACKUP_S3_URI: ${BACKUP_S3_URI:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    volumes:
+      - ./deploy/backup-upload.sh:/backup-upload.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+
   # Metrics and the alerts of the spec (tool failures, latency). Start with:
   #   docker compose --profile monitoring up -d     -> http://127.0.0.1:9090/alerts
   prometheus:
@@ -258,6 +275,18 @@ services:
       - promdata:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
+
+  # Routes the alerts above to people. Edit deploy/monitoring/alertmanager.yml to
+  # pick a channel; until then alerts show at http://127.0.0.1:9093 only.
+  alertmanager:
+    image: ${ALERTMANAGER_IMAGE:-quay.io/prometheus/alertmanager:v0.28.1}
+    restart: unless-stopped
+    profiles: ["monitoring"]
+    volumes:
+      - ./deploy/monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./deploy/monitoring/secrets:/etc/alertmanager/secrets:ro
+    ports:
+      - "127.0.0.1:9093:9093"
 
   # Traces, latency and token counts. Start with:
   #   FINOPS_OTLP_ENDPOINT=http://phoenix:6006/v1/traces docker compose --profile observability up

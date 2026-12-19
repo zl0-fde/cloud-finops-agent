@@ -179,6 +179,7 @@ def test_no_agent_role_can_raise_a_ticket_and_no_tool_writes_to_the_cloud(runtim
         "data_availability",
         "query_cost",
         "compare_periods",
+        "explain_allocation",
         "search_documents",
         "optimization_candidates",
         "project_context",

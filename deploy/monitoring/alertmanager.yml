@@ -1,0 +1,41 @@
+# Alertmanager for the alerts in alerts.yml. Started with the monitoring profile:
+#   docker compose --profile monitoring up -d     -> http://127.0.0.1:9093
+#
+# Out of the box every alert goes to the "default" receiver, which delivers
+# nowhere: the alerts are visible in the UI but nobody is paged. Pick a channel
+# below, uncomment it and restart alertmanager. Keep secrets out of this file:
+# webhook URLs and passwords are read from files under ./deploy/monitoring/secrets/
+# (git-ignored), mounted at /etc/alertmanager/secrets.
+global:
+  resolve_timeout: 5m
+  # smtp_smarthost: smtp.example.com:587
+  # smtp_from: finops-alerts@example.com
+  # smtp_auth_username: finops-alerts@example.com
+  # smtp_auth_password_file: /etc/alertmanager/secrets/smtp_password
+
+route:
+  receiver: default
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # Paging alerts (the service is failing users) repeat more often.
+    - matchers: ['severity="page"']
+      receiver: default
+      repeat_interval: 1h
+
+inhibit_rules:
+  # While the API is down, its latency and error alerts add nothing.
+  - source_matchers: ['alertname="FinopsApiDown"']
+    target_matchers: ['severity="ticket"']
+    equal: []
+
+receivers:
+  - name: default
+    # webhook_configs:                      # Slack/Teams incoming webhook, PagerDuty Events, ...
+    #   - url_file: /etc/alertmanager/secrets/webhook_url
+    #     send_resolved: true
+    # email_configs:
+    #   - to: finops-oncall@example.com
+    #     send_resolved: true
