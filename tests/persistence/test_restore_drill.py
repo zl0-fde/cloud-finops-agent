@@ -106,9 +106,36 @@ def test_a_failed_drill_queues_a_notification(tmp_path, monkeypatch, capsys):
 POSTGRES = os.environ.get("FINOPS_TEST_POSTGRES_URL")
 
 
+def matching_client_tools() -> str | None:
+    """The folder of Postgres client tools of the server's major version.
+
+    A newer pg_dump writes settings an older server rejects, so the drill needs
+    tools of the server's version (the compose job uses the same image).
+    """
+    if not POSTGRES:
+        return None
+    with create_store_engine(POSTGRES).connect() as connection:
+        major = int(connection.execute(text("SHOW server_version_num")).scalar()) // 10000
+    candidates = [f"/usr/lib/postgresql/{major}/bin"]
+    found = shutil.which("pg_restore")
+    if found:
+        candidates.append(os.path.dirname(os.path.realpath(found)))
+    for folder in candidates:
+        tool = os.path.join(folder, "pg_restore")
+        if not os.path.exists(tool):
+            continue
+        version = subprocess.run([tool, "--version"], capture_output=True, text=True).stdout
+        if f" {major}." in version:
+            return folder
+    return None
+
+
+PG_BIN = matching_client_tools()
+
+
 @pytest.mark.skipif(
-    not POSTGRES or not shutil.which("pg_restore"),
-    reason="needs FINOPS_TEST_POSTGRES_URL and the Postgres client tools",
+    PG_BIN is None,
+    reason="needs FINOPS_TEST_POSTGRES_URL and Postgres client tools of the server's version",
 )
 def test_the_drill_script_restores_the_newest_dump_and_cleans_up(tmp_path):
     from finops_agent.persistence.store import sqlalchemy_url
@@ -120,12 +147,12 @@ def test_the_drill_script_restores_the_newest_dump_and_cleans_up(tmp_path):
     backups = tmp_path / "backups"
     backups.mkdir()
     subprocess.run(
-        ["pg_dump", "--format=custom", "--no-owner",
+        [os.path.join(PG_BIN, "pg_dump"), "--format=custom", "--no-owner",
          f"--file={backups / 'finops-20261219T000000Z.dump'}", POSTGRES],
         check=True,
     )  # fmt: skip
     env = {**os.environ, "DATABASE_URL": POSTGRES, "BACKUP_PATH": str(backups),
-           "DRILL_DB": "finops_drill_test"}  # fmt: skip
+           "DRILL_DB": "finops_drill_test", "PG_BIN": PG_BIN}  # fmt: skip
     script = os.path.join(os.path.dirname(__file__), "..", "..", "deploy", "restore-drill.sh")
     subprocess.run(["sh", script, "restore"], env=env, check=True)
     try:

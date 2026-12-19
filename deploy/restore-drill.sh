@@ -12,6 +12,10 @@ DIR="${BACKUP_PATH:-/backups}"
 DRILL_DB="${DRILL_DB:-finops_restore_drill}"
 MAX_AGE_HOURS="${BACKUP_MAX_AGE_HOURS:-26}"
 DRILL_GOLD="${DIR}/.drill/gold.duckdb"
+# The client tools must not be newer than the server: a newer pg_dump writes
+# settings an older server rejects. The postgres image of compose matches; set
+# PG_BIN (e.g. /usr/lib/postgresql/16/bin) to choose other tools.
+BIN="${PG_BIN:+${PG_BIN}/}"
 case "$DRILL_DB" in
   *[!a-z0-9_]* | "") echo "restore drill: DRILL_DB must be lowercase letters, digits, _" >&2; exit 2 ;;
 esac
@@ -32,9 +36,9 @@ case "${1:-}" in
       echo "restore drill: newest backup $(basename "$DUMP") is older than ${MAX_AGE_HOURS}h" >&2
       exit 1
     fi
-    psql "$(with_db postgres)" -v ON_ERROR_STOP=1 -q \
+    "${BIN}psql" "$(with_db postgres)" -v ON_ERROR_STOP=1 -q \
       -c "DROP DATABASE IF EXISTS ${DRILL_DB}" -c "CREATE DATABASE ${DRILL_DB}"
-    pg_restore --no-owner --exit-on-error -d "$(with_db "$DRILL_DB")" "$DUMP"
+    "${BIN}pg_restore" --no-owner --exit-on-error -d "$(with_db "$DRILL_DB")" "$DUMP"
     mkdir -p "$(dirname "$DRILL_GOLD")"
     GOLD="$(ls -1t "$DIR"/gold-*.duckdb.gz 2>/dev/null | head -n 1 || true)"
     if [ -n "$GOLD" ]; then
@@ -45,7 +49,7 @@ case "${1:-}" in
     echo "restore drill: $(basename "$DUMP") restored into ${DRILL_DB}${GOLD:+, $(basename "$GOLD") unpacked}"
     ;;
   drop)
-    psql "$(with_db postgres)" -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS ${DRILL_DB}"
+    "${BIN}psql" "$(with_db postgres)" -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS ${DRILL_DB}"
     rm -f "$DRILL_GOLD"
     echo "restore drill: scratch copy removed"
     ;;
