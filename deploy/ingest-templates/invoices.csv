@@ -1,0 +1,2 @@
+provider,billing_account_id,billing_period,currency,invoice_total
+AWS,123456789012,2026-06,USD,12345.67

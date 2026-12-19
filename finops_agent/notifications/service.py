@@ -195,6 +195,24 @@ def notify_late_data(store: Any, freshness: list[dict[str, Any]]) -> int:
     return queued
 
 
+def notify_ingestion_failed(store: Any, report: Any) -> bool:
+    """A billing month that failed its checks or reconciliation (finops_agent.ingestion)."""
+    if not report.errors or not hasattr(store, "enqueue_notification"):
+        return False
+    lines = [f"- {issue.code}: {issue.detail}" for issue in report.errors[:10]]
+    if len(report.errors) > 10:
+        lines.append(f"- and {len(report.errors) - 10} more")
+    return store.enqueue_notification(
+        dedup_key=f"ingestion_failed:{report.batch_id}",
+        kind="ingestion_failed",
+        subject=f"{report.provider} {report.period} billing data was not loaded",
+        body=(
+            "The month stays unpublished, so answers keep using the previous closed month. "
+            "Fix the export or the invoices and load it again.\n" + "\n".join(lines)
+        ),
+    )
+
+
 def notify_ticket_raised(store: Any, proposal: dict[str, Any] | None, ticket_key: str) -> bool:
     # A store without an outbox (the optional DynamoDB adapter) does not notify; the
     # ticket itself is unaffected.

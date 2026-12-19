@@ -79,6 +79,49 @@ before an upgrade that adds one, and restore it if you roll back across it. The
 package is private until you make it public in the repository's Packages settings
 (or log the server in with `docker login ghcr.io`).
 
+## Real billing data
+
+The stack starts with synthetic demo data. To answer from your own bills, export
+them in the FOCUS format (AWS Data Exports "FOCUS 1.0", Azure Cost Management
+exports "FOCUS cost"), then load them with the `ingest` job. The templates in
+`deploy/ingest-templates/` show every input file.
+
+1. In `.env`: `FINOPS_GOLD_PATH=/data/gold/finops.duckdb`, `FINOPS_GOLD_SYNTHETIC=0`,
+   and `BACKUP_GOLD_PATH=/data/gold/finops.duckdb`. Put the files in `./imports`.
+2. Once, and again whenever the departments, projects or budgets change:
+
+   ```bash
+   docker compose run --rm ingest init
+   docker compose run --rm ingest register --departments /imports/departments.csv --projects /imports/projects.csv --budgets /imports/budgets.csv
+   ```
+
+3. Each month, after finance closes it (the 20th of the next month for cloud bills):
+
+   ```bash
+   docker compose run --rm ingest load --provider AWS --period 2026-06 --export /imports/aws-2026-06.csv --invoices /imports/invoices.csv --fx-rates /imports/fx-rates.csv
+   ```
+
+   Add `--dry-run` to check first. A month is published only if every check passes
+   and the billed cost of each billing account matches its invoice to the cent
+   (`FINOPS_RECONCILE_TOLERANCE`). Otherwise nothing changes, the report says why,
+   and a notification goes out. The API sees a loaded month without a restart.
+
+What the import does with the data:
+
+- Project, environment and criticality come from the tags named by
+  `FINOPS_INGEST_*_TAG`. Cost without a known project tag goes to the shared pool
+  (`UNKNOWN`), and the report gives the tag coverage.
+- Amounts are summed exactly, then rounded to cents. Each account's rounding
+  remainder goes to its largest row, so the totals still match the invoices.
+- Credits, adjustments and corrections for an earlier month keep that month as
+  `original_billing_period`, so the change explanation reports them as one-offs.
+- The reporting currency is SGD. Bills in another currency need a month-end rate
+  (`--fx-rates`).
+
+Not loaded yet: vendor rightsizing recommendations and commitment coverage
+(the optimization questions need them), and on-premises bills in a format other
+than FOCUS.
+
 ## Backups and restore
 
 `backup` writes `backups/finops-<time>.dump` (custom format, checked with
@@ -108,3 +151,5 @@ redirect URI of a public client with PKCE. The Caddy password can then go.
 ## Not done for you
 
 - The bucket and credentials for offsite backups, and an Alertmanager receiver.
+- The FOCUS exports, invoices and reference files above, and a cron entry for the
+  monthly load.

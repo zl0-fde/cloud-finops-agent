@@ -26,9 +26,17 @@ x-app: &app
       NODE_IMAGE: ${NODE_IMAGE:-node:22-slim}
   image: finops-agent:local
   restart: unless-stopped
+  # Gold data from real bills lives on this volume (FINOPS_GOLD_PATH=/data/gold/...),
+  # shared by the API and the jobs.
+  volumes:
+    - appdata:/data
 
 x-app-environment: &app-environment
   FINOPS_LOG_FORMAT: json
+  # Synthetic demo data by default. For real bills: FINOPS_GOLD_PATH=/data/gold/finops.duckdb
+  # and FINOPS_GOLD_SYNTHETIC=0, then load it with the "ingest" job (deploy/README.md).
+  FINOPS_GOLD_PATH: ${FINOPS_GOLD_PATH:-/app/gold/small.duckdb}
+  FINOPS_GOLD_SYNTHETIC: ${FINOPS_GOLD_SYNTHETIC:-1}
   # Notifications (finops_agent/notifications/service.py); secrets in .env only.
   FINOPS_PUBLIC_URL: ${FINOPS_PUBLIC_URL:-}
   FINOPS_NOTIFY_WEBHOOK_URL: ${FINOPS_NOTIFY_WEBHOOK_URL:-}
@@ -185,6 +193,31 @@ services:
     healthcheck:
       disable: true
 
+  # Real billing data into Gold (finops_agent/ingestion). Put the files in ./imports:
+  #   docker compose run --rm ingest init
+  #   docker compose run --rm ingest register --departments /imports/departments.csv \
+  #     --projects /imports/projects.csv --budgets /imports/budgets.csv
+  #   docker compose run --rm ingest load --provider AWS --period 2026-06 \
+  #     --export /imports/aws-2026-06.csv --invoices /imports/invoices.csv
+  # A month that fails a check or does not reconcile to its invoices is not loaded.
+  ingest:
+    <<: *app
+    restart: "no"
+    profiles: ["jobs"]
+    entrypoint: ["python", "-m", "finops_agent.ingestion"]
+    command: ["--help"]
+    environment:
+      <<: *app-environment
+      FINOPS_INGEST_PROJECT_TAG: ${FINOPS_INGEST_PROJECT_TAG:-project}
+      FINOPS_INGEST_ENVIRONMENT_TAG: ${FINOPS_INGEST_ENVIRONMENT_TAG:-environment}
+      FINOPS_INGEST_CRITICALITY_TAG: ${FINOPS_INGEST_CRITICALITY_TAG:-criticality}
+      FINOPS_RECONCILE_TOLERANCE: ${FINOPS_RECONCILE_TOLERANCE:-0.01}
+    volumes:
+      - appdata:/data
+      - ${FINOPS_IMPORT_DIR:-./imports}:/imports:ro
+    healthcheck:
+      disable: true
+
   # Cost anomalies in the latest closed month (queues notifications for new ones), daily:
   #   30 3 * * *  cd /path/to/repo && docker compose run --rm anomalies
   anomalies:
@@ -239,9 +272,12 @@ services:
     environment:
       DATABASE_URL: postgresql://finops:${POSTGRES_PASSWORD:-finops-local-only}@postgres:5432/finops
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      # Set to the Gold file when it holds real bills, e.g. /data/gold/finops.duckdb.
+      BACKUP_GOLD_PATH: ${BACKUP_GOLD_PATH:-}
     volumes:
       - ./deploy/backup.sh:/backup.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups
+      - appdata:/data:ro
     depends_on:
       postgres:
         condition: service_healthy

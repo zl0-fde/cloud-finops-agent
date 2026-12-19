@@ -13,7 +13,8 @@ under ``build/``. The personal edition sets three things:
 | Variable | Default | Meaning |
 |---|---|---|
 | ``FINOPS_HOST`` / ``FINOPS_PORT`` | ``127.0.0.1`` / ``8000`` | Where to listen |
-| ``FINOPS_GOLD_PATH`` | ``build/gold/small.duckdb`` | Synthetic Gold data; built if missing |
+| ``FINOPS_GOLD_PATH`` | ``build/gold/small.duckdb`` | Gold data; synthetic, built if missing |
+| ``FINOPS_GOLD_SYNTHETIC`` | ``1`` | ``0``: real bills (finops_agent.ingestion), never built |
 | ``FINOPS_AS_OF`` | ``2026-06-22`` | "Today". The synthetic data closes in May 2026 |
 | ``FINOPS_STORE_URL`` | ``build/finops.db`` | Business tables: a SQLite file or ``postgresql://`` |
 | ``FINOPS_CHECKPOINT_URL`` | with the store | Checkpoints, if they should live elsewhere |
@@ -64,7 +65,13 @@ from finops_agent.observability.export import configure_export_from_env
 from finops_agent.persistence.store import is_postgres_url
 from finops_agent.runtime.guard import GuardSettings
 from finops_agent.runtime.local import LocalRuntime, build_local_runtime
-from finops_agent.synthetic.gold import GOLD_MODEL_VERSION, GoldConfig, build_gold, gold_version
+from finops_agent.synthetic.gold import (
+    GOLD_MODEL_VERSION,
+    GoldConfig,
+    build_gold,
+    gold_version,
+    holds_ingested_data,
+)
 from finops_agent.ticketing.factory import tickets_from_env
 
 DEFAULT_AS_OF = "2026-06-22"
@@ -127,6 +134,8 @@ class ServeSettings:
     web_dir: Path | None = None
     signing_key_path: Path | None = None
     oidc: OidcSettings | None = None
+    # False for real billing data: a missing Gold file is an error, never synthetic data.
+    synthetic_gold: bool = True
 
     @property
     def auth_config(self) -> dict[str, str]:
@@ -172,6 +181,7 @@ class ServeSettings:
             web_dir=_web_dir(env.get("FINOPS_WEB_DIR")),
             signing_key_path=None if oidc else Path(key or state_folder / "keys" / "signing.pem"),
             oidc=oidc,
+            synthetic_gold=(env.get("FINOPS_GOLD_SYNTHETIC") or "1").strip() != "0",
         )
 
 
@@ -181,8 +191,21 @@ def _web_dir(value: str | None) -> Path | None:
     return folder if (folder / "index.html").is_file() else None
 
 
-def ensure_gold(path: Path) -> Path:
-    """Build the synthetic Gold data if the file is missing or from an older generator."""
+def ensure_gold(path: Path, *, synthetic: bool = True) -> Path:
+    """Build the synthetic Gold data if the file is missing or from an older generator.
+
+    A file that holds months loaded from real billing exports is never replaced,
+    and with ``synthetic=False`` nothing is ever built.
+    """
+    if not synthetic:
+        if not path.exists():
+            raise FileNotFoundError(
+                f"No Gold data at {path}. Create it with: python -m finops_agent.ingestion "
+                "init, then register and load (see deploy/README.md)"
+            )
+        return path
+    if holds_ingested_data(path):
+        return path
     found = gold_version(path)
     if found != GOLD_MODEL_VERSION:
         if found is not None:
@@ -197,7 +220,7 @@ def build_runtime(settings: ServeSettings, env: Mapping[str, str] | None = None)
     configure_export_from_env(env)
     provider = (env.get("FINOPS_MODEL_PROVIDER") or "scripted").strip().lower()
     return build_local_runtime(
-        ensure_gold(settings.gold_path),
+        ensure_gold(settings.gold_path, synthetic=settings.synthetic_gold),
         as_of=settings.as_of,
         store_url=settings.store_url,
         checkpoint_path=settings.checkpoint_url,

@@ -43,6 +43,9 @@ from finops_agent.synthetic import scenarios
 SCHEMA = "gold"
 UNKNOWN_KEY = -1
 GOLD_MODEL_VERSION = "gold-focus-v3-late-adjustment"  # bump whenever the planted data changes
+# Months loaded from real billing exports carry this prefix in gold_publications.
+# A file holding any of them is never deleted or rebuilt as synthetic data.
+INGESTED_MODEL_PREFIX = "focus-ingest-"
 
 # Reporting currency. The fact table keeps each bill's own currency, so it still
 # reconciles to the invoices; everything the agent reads is converted to SGD with
@@ -900,6 +903,8 @@ LEFT JOIN {SCHEMA}.ref_fx_rate x
   ON x.billing_period = f.billing_period AND x.from_currency = f.currency
 """
 
+SERVING_VIEW = _SERVING_VIEW  # also created by finops_agent.ingestion.register
+
 # A row without a rate would drop out of every SGD total, so the build stops.
 _MISSING_RATES = f"""
 SELECT COUNT(*) FROM {SCHEMA}.fact_finops_cost f
@@ -925,8 +930,9 @@ def _convert(table: str, period_sql: str, money_columns: tuple[str, ...]) -> str
     )
 
 
-_DAILY_AGGREGATE = f"""
-CREATE TABLE {SCHEMA}.agg_daily_cost AS
+# The daily aggregate, without its target: the billing import (finops_agent.ingestion)
+# rebuilds one provider's month with the same SELECT and a WHERE clause.
+DAILY_AGGREGATE_SELECT = f"""
 SELECT
   usage_date, billing_period, provider, account_id, project_id, department_code,
   cluster_code, service, environment, charge_category, currency,
@@ -935,8 +941,8 @@ SELECT
   SUM(effective_cost) AS effective_cost,
   SUM(list_cost) AS list_cost
 FROM {SCHEMA}.vw_finops_cost
-GROUP BY ALL
 """
+_DAILY_AGGREGATE = f"CREATE TABLE {SCHEMA}.agg_daily_cost AS {DAILY_AGGREGATE_SELECT} GROUP BY ALL"
 
 
 def gold_version(path: Path | str) -> str | None:
@@ -956,6 +962,24 @@ def gold_version(path: Path | str) -> str | None:
     except duckdb.Error:
         return "unreadable"
     return row[0] if row and row[0] else "unknown"
+
+
+def holds_ingested_data(path: Path | str) -> bool:
+    """True if any month in the file was loaded from a real billing export."""
+    path = Path(path)
+    if not path.exists():
+        return False
+    try:
+        with duckdb.connect(str(path), read_only=True) as con:
+            row = con.execute(
+                "SELECT COUNT(*) FROM gold.gold_publications "
+                "WHERE starts_with(gold_model_version, ?)",
+                [INGESTED_MODEL_PREFIX],
+            ).fetchone()
+    except duckdb.Error:
+        # Unreadable is not proof of synthetic data: leave the file alone.
+        return True
+    return bool(row and row[0])
 
 
 def build_gold(path: Path | str, config: GoldConfig | None = None) -> GoldSummary:

@@ -22,6 +22,7 @@ from finops_agent.synthetic.gold import (
     GoldConfig,
     build_gold,
     gold_version,
+    holds_ingested_data,
 )
 
 
@@ -41,6 +42,10 @@ def main() -> int:
         help="put one wrong amount into one answer: the run must then fail (CI checks this)",
     )
     options = parser.parse_args()
+    if holds_ingested_data(options.gold):
+        raise SystemExit(
+            f"{options.gold} holds real billing data; the evaluation needs a synthetic Gold file"
+        )
     found = gold_version(options.gold)
     if found != GOLD_MODEL_VERSION:
         # A file from an older generator would fail questions about newer scenarios.
